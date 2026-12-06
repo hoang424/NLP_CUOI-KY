@@ -1,4 +1,4 @@
-"""Pipeline tổng chạy từ dữ liệu stories.csv đến huấn luyện và đánh giá các mô hình ML & TextCNN."""
+"""Pipeline tổng chạy từ dữ liệu stories.csv đến huấn luyện và đánh giá các mô hình ML và MLP trên TF-IDF."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import json
 import time
 from pathlib import Path
 
-import joblib
 import numpy as np
 import pandas as pd
 
@@ -14,11 +13,11 @@ from src.config import (
     EXPERIMENTS_CSV,
     FIGURES_DIR,
     GENRE_LABELS,
+    MIN_CLEAN_TOKENS,
     MODELS_DIR,
     RANDOM_STATE,
     STORIES_CLEAN_CSV,
     STORIES_CSV,
-    TEXTCNN_MAX_LEN,
     TFIDF_VECTORIZER_PATH,
     TRAIN_RATIO,
     VAL_RATIO,
@@ -93,6 +92,7 @@ def prepare_clean_dataset(
     cleaned_pairs = [preprocess_text(text, stopwords=stopwords) for text in df["summary"]]
     df["summary_clean"] = [pair[0] for pair in cleaned_pairs]
     df["tokens"] = [pair[1] for pair in cleaned_pairs]
+    df = df[df["tokens"].fillna("").astype(str).str.split().str.len() >= MIN_CLEAN_TOKENS].reset_index(drop=True)
 
     label_cols = [f"label_{label}" for label in GENRE_LABELS]
     if not (preserve_existing_split and "split" in df.columns and set(df["split"]).issuperset({"train", "val", "test"})):
@@ -122,7 +122,7 @@ def _load_or_prepare_dataset(reprocess: bool = False) -> pd.DataFrame:
 
 
 def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFrame:
-    """Chạy toàn bộ pipeline: preprocessing -> BoW/TF-IDF -> 4 ML + TextCNN -> evaluation."""
+    """Chạy toàn bộ pipeline: preprocessing -> TF-IDF -> 3 ML + MLP -> evaluation."""
     from src.evaluation.metrics import (
         evaluate_model,
         plot_dl_learning_curves,
@@ -130,14 +130,9 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
         plot_model_comparison,
         save_experiment_result,
     )
-    from src.features.bow_tfidf import build_bow_vectorizer, fit_transform_tfidf
-    from src.features.embedding import (
-        build_corpus_embeddings,
-        build_vocab,
-        make_dynamic_dataloader,
-        texts_to_id_lists,
-    )
+    from src.features.bow_tfidf import fit_transform_tfidf, load_tfidf_vectorizer
     from src.models.ml_models import (
+        THRESHOLD_GRID,
         apply_thresholds,
         get_linear_svm,
         get_logistic_regression,
@@ -158,20 +153,20 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
     val_tokens = val_df["tokens"].fillna("")
     test_tokens = test_df["tokens"].fillna("")
 
-    _, x_train_tfidf, x_val_tfidf, x_test_tfidf = fit_transform_tfidf(
-        train_tokens,
-        val_tokens,
-        test_tokens,
-        save_path=TFIDF_VECTORIZER_PATH,
-    )
+    if not reprocess and TFIDF_VECTORIZER_PATH.exists():
+        tfidf_vec = load_tfidf_vectorizer(TFIDF_VECTORIZER_PATH)
+        x_train_tfidf = tfidf_vec.transform(train_tokens)
+        x_val_tfidf = tfidf_vec.transform(val_tokens)
+        x_test_tfidf = tfidf_vec.transform(test_tokens)
+    else:
+        _, x_train_tfidf, x_val_tfidf, x_test_tfidf = fit_transform_tfidf(
+            train_tokens,
+            val_tokens,
+            test_tokens,
+            save_path=TFIDF_VECTORIZER_PATH,
+        )
 
-    bow_vec = build_bow_vectorizer()
-    x_train_bow = bow_vec.fit_transform(train_tokens)
-    x_val_bow = bow_vec.transform(val_tokens)
-    x_test_bow = bow_vec.transform(test_tokens)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    joblib.dump(bow_vec, MODELS_DIR / "bow_vectorizer.pkl")
-
     y_train = train_df[label_cols].to_numpy(dtype=int)
     y_val = val_df[label_cols].to_numpy(dtype=int)
     y_test = test_df[label_cols].to_numpy(dtype=int)
@@ -179,77 +174,94 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
     use_test = len(test_df) > 0
     eval_split_name = "test" if use_test else "val"
     eval_y = y_test if use_test else y_val
+    x_eval_tfidf = x_test_tfidf if use_test else x_val_tfidf
 
+    valid_exp_ids = [
+        "TN0_naive_baseline",
+        "TN1_multinomial_nb",
+        "TN2_linear_svm",
+        "TN3_logistic_regression",
+        "TN4_mlp",
+    ]
     if EXPERIMENTS_CSV.exists() and EXPERIMENTS_CSV.stat().st_size > 0:
         exp_existing = pd.read_csv(EXPERIMENTS_CSV, encoding="utf-8")
         if "experiment_id" in exp_existing.columns:
-            valid_exp_ids = [
-                "TN1_nb_bow",
-                "TN2_multinomial_nb",
-                "TN3_linear_svm",
-                "TN4_logistic_regression",
-                "TN5_textcnn",
-            ]
             exp_existing = exp_existing[exp_existing["experiment_id"].isin(valid_exp_ids)]
             exp_existing.to_csv(EXPERIMENTS_CSV, index=False, encoding="utf-8")
 
+    train_label_freq = y_train.mean(axis=0).astype(np.float32)
+    naive_eval_probs = np.tile(train_label_freq, (len(eval_y), 1))
+    naive_eval_preds = apply_thresholds(naive_eval_probs, thresholds=0.5, ensure_non_empty=True)
+    naive_metrics = evaluate_model(
+        eval_y,
+        naive_eval_preds,
+        label_names=GENRE_LABELS,
+        y_prob=naive_eval_probs,
+    )
+    results_df = save_experiment_result(
+        experiment_id="TN0_naive_baseline",
+        model_name="Naive Prior Baseline",
+        feature_type="Label Prior",
+        metrics=naive_metrics,
+        notes=f"{eval_split_name.capitalize()} set ({len(eval_y)} mẫu) | Most frequent label prior",
+        output_path=EXPERIMENTS_CSV,
+    )
+
     ml_configs = [
         (
-            "TN1_nb_bow",
-            "nb_bow",
-            "Multinomial NB (BoW)",
-            "BoW (1-2 gram)",
-            get_naive_bayes(alpha=0.25),
-            "alpha=0.25",
-            x_train_bow,
-            x_val_bow,
-            x_test_bow if use_test else x_val_bow,
-        ),
-        (
-            "TN2_multinomial_nb",
+            "TN1_multinomial_nb",
             "multinomial_nb",
             "Multinomial NB (TF-IDF)",
             "TF-IDF (1-2 gram)",
-            get_naive_bayes(alpha=0.05),
-            "alpha=0.05",
+            get_naive_bayes(alpha=0.1),
+            "alpha=0.1",
             x_train_tfidf,
             x_val_tfidf,
-            x_test_tfidf if use_test else x_val_tfidf,
+            x_eval_tfidf,
         ),
         (
-            "TN3_linear_svm",
+            "TN2_linear_svm",
             "linear_svm",
             "Linear SVM (TF-IDF)",
             "TF-IDF (1-2 gram)",
-            get_linear_svm(c=0.25, class_weight="balanced"),
-            "C=0.25, cw=balanced",
+            get_linear_svm(c=0.1, use_calibration=True, class_weight=None),
+            "C=0.1, cal=Platt(cv=3), cw=None",
             x_train_tfidf,
             x_val_tfidf,
-            x_test_tfidf if use_test else x_val_tfidf,
+            x_eval_tfidf,
         ),
         (
-            "TN4_logistic_regression",
+            "TN3_logistic_regression",
             "logistic_regression",
             "Logistic Regression (TF-IDF)",
             "TF-IDF (1-2 gram)",
-            get_logistic_regression(c=2.0, class_weight="balanced"),
-            "C=2.0, cw=balanced",
+            get_logistic_regression(c=5.0, class_weight=None),
+            "C=5.0, cw=None",
             x_train_tfidf,
             x_val_tfidf,
-            x_test_tfidf if use_test else x_val_tfidf,
+            x_eval_tfidf,
         ),
     ]
 
     ml_thresholds_map: dict[str, dict[str, float]] = {}
-    results_df = pd.DataFrame()
     for exp_id, model_key, display_name, feat_type, model, params_desc, x_tr, x_va, x_ev in ml_configs:
         model.fit(x_tr, y_train)
         save_model(model, model_key, models_dir=MODELS_DIR)
 
         va_probs = predict_probabilities(model, x_va)
-        va_def = evaluate_model(y_val, apply_thresholds(va_probs, 0.5), label_names=GENRE_LABELS)
-        opt_thresh = tune_per_label_thresholds(y_val, va_probs)
-        va_tun = evaluate_model(y_val, apply_thresholds(va_probs, opt_thresh), label_names=GENRE_LABELS)
+        va_def = evaluate_model(
+            y_val,
+            apply_thresholds(va_probs, 0.5, ensure_non_empty=True),
+            label_names=GENRE_LABELS,
+            y_prob=va_probs,
+        )
+        opt_thresh = tune_per_label_thresholds(y_val, va_probs, grid=THRESHOLD_GRID)
+        va_tun = evaluate_model(
+            y_val,
+            apply_thresholds(va_probs, opt_thresh, ensure_non_empty=True),
+            label_names=GENRE_LABELS,
+            y_prob=va_probs,
+        )
         ml_thresholds_map[model_key] = {
             lbl: round(float(opt_thresh[i]), 2) for i, lbl in enumerate(GENRE_LABELS)
         }
@@ -260,7 +272,7 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
 
         ev_probs = predict_probabilities(model, x_ev)
         ev_preds = apply_thresholds(ev_probs, thresholds=chosen_thresh, ensure_non_empty=True)
-        metrics = evaluate_model(eval_y, ev_preds, label_names=GENRE_LABELS)
+        metrics = evaluate_model(eval_y, ev_preds, label_names=GENRE_LABELS, y_prob=ev_probs)
         results_df = save_experiment_result(
             experiment_id=exp_id,
             model_name=display_name,
@@ -278,12 +290,13 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
     if include_dl:
         import torch
 
-        from src.models.textcnn import (
-            TextCNNClassifier,
+        from src.models.mlp import (
+            TFIDFMLPClassifier,
             compute_pos_weights,
-            predict_torch_probs,
-            save_textcnn_checkpoint,
-            train_torch_multilabel,
+            make_sparse_dataloader,
+            predict_mlp_probs,
+            save_mlp_checkpoint,
+            train_mlp_multilabel,
         )
 
         np.random.seed(RANDOM_STATE)
@@ -292,44 +305,28 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
             torch.cuda.manual_seed_all(RANDOM_STATE)
         device = "cuda" if torch.cuda.is_available() else "cpu"
 
-        max_len = TEXTCNN_MAX_LEN
-        emb_dim = 128
-        num_filters = 64
-        kernel_sizes = (2, 3, 4)
-
-        vocab = build_vocab(train_tokens, min_freq=2, max_vocab_size=20000)
-        x_ids_train = texts_to_id_lists(train_tokens, vocab, max_len=max_len)
-        x_ids_val = texts_to_id_lists(val_tokens, vocab, max_len=max_len)
-        x_ids_eval = texts_to_id_lists(test_tokens if use_test else val_tokens, vocab, max_len=max_len)
-
-        pretrained_matrix = build_corpus_embeddings(
-            train_tokens,
-            vocab,
-            embedding_dim=emb_dim,
-            window=4,
-            min_cooccur=2,
-            n_iter=3,
-            scale=0.5,
-        )
-
+        hidden_dims = (512, 256)
+        dropout = 0.5
+        input_dropout = 0.3
         pin_mem = device == "cuda"
-        seq_train_loader = make_dynamic_dataloader(
-            x_ids_train,
+
+        mlp_train_loader = make_sparse_dataloader(
+            x_train_tfidf,
             labels=y_train,
             batch_size=256,
             shuffle=True,
             pin_memory=pin_mem,
             seed=RANDOM_STATE,
         )
-        seq_val_loader = make_dynamic_dataloader(
-            x_ids_val,
+        mlp_val_loader = make_sparse_dataloader(
+            x_val_tfidf,
             labels=y_val,
             batch_size=256,
             shuffle=False,
             pin_memory=pin_mem,
         )
-        seq_eval_loader = make_dynamic_dataloader(
-            x_ids_eval,
+        mlp_eval_loader = make_sparse_dataloader(
+            x_eval_tfidf,
             labels=eval_y,
             batch_size=256,
             shuffle=False,
@@ -337,87 +334,89 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
         )
 
         pos_weight = compute_pos_weights(y_train, max_weight=3.5, mode="sqrt")
-        textcnn_model = TextCNNClassifier(
-            vocab_size=len(vocab),
+        mlp_model = TFIDFMLPClassifier(
+            input_dim=int(x_train_tfidf.shape[1]),
             num_classes=len(GENRE_LABELS),
-            embedding_dim=emb_dim,
-            num_filters=num_filters,
-            kernel_sizes=kernel_sizes,
-            dropout=0.35,
-            pretrained_embeddings=pretrained_matrix,
-            freeze_embeddings=False,
-            spatial_dropout=0.15,
+            hidden_dims=hidden_dims,
+            dropout=dropout,
+            input_dropout=input_dropout,
         )
-        t0 = time.perf_counter()
-        textcnn_model, cnn_history = train_torch_multilabel(
-            textcnn_model,
-            train_loader=seq_train_loader,
-            val_loader=seq_val_loader,
+        mlp_model, mlp_history = train_mlp_multilabel(
+            mlp_model,
+            train_loader=mlp_train_loader,
+            val_loader=mlp_val_loader,
             y_val=y_val,
-            epochs=10 if len(train_df) > 5000 else 20,
-            lr=3e-3,
-            weight_decay=1e-4,
+            epochs=15 if len(train_df) > 5000 else 25,
+            lr=1e-3,
+            weight_decay=1e-2,
             pos_weight=pos_weight,
-            patience=4,
+            patience=5,
             device=device,
             use_scheduler=True,
             scheduler_type="onecycle",
             use_amp=True,
+            tune_val_thresholds_each_epoch=True,
         )
-        _ = time.perf_counter() - t0
 
-        thresh_grid = np.round(np.linspace(0.15, 0.85, 71), 2)
-        cnn_val_probs = predict_torch_probs(textcnn_model, seq_val_loader, device=device)
-        cnn_val_def = evaluate_model(y_val, apply_thresholds(cnn_val_probs, 0.5), label_names=GENRE_LABELS)
-        cnn_opt_thresh = tune_per_label_thresholds(y_val, cnn_val_probs, grid=thresh_grid)
-        cnn_val_tun = evaluate_model(y_val, apply_thresholds(cnn_val_probs, cnn_opt_thresh), label_names=GENRE_LABELS)
+        mlp_val_probs = predict_mlp_probs(mlp_model, mlp_val_loader, device=device)
+        mlp_val_def = evaluate_model(
+            y_val,
+            apply_thresholds(mlp_val_probs, 0.5, ensure_non_empty=True),
+            label_names=GENRE_LABELS,
+            y_prob=mlp_val_probs,
+        )
+        mlp_opt_thresh = tune_per_label_thresholds(y_val, mlp_val_probs, grid=THRESHOLD_GRID)
+        mlp_val_tun = evaluate_model(
+            y_val,
+            apply_thresholds(mlp_val_probs, mlp_opt_thresh, ensure_non_empty=True),
+            label_names=GENRE_LABELS,
+            y_prob=mlp_val_probs,
+        )
 
-        use_tuned = cnn_val_tun["macro_f1"] >= cnn_val_def["macro_f1"]
-        chosen_thresh = cnn_opt_thresh if use_tuned else np.full(len(GENRE_LABELS), 0.5, dtype=np.float32)
+        use_tuned = mlp_val_tun["macro_f1"] >= mlp_val_def["macro_f1"]
+        chosen_thresh = mlp_opt_thresh if use_tuned else np.full(len(GENRE_LABELS), 0.5, dtype=np.float32)
         thresh_mode = "tuned_thresholds" if use_tuned else "threshold=0.5"
 
-        save_textcnn_checkpoint(
-            textcnn_model,
-            vocab=vocab,
-            max_len=max_len,
+        save_mlp_checkpoint(
+            mlp_model,
             thresholds=chosen_thresh,
-            path=MODELS_DIR / "textcnn.pt",
+            path=MODELS_DIR / "mlp.pt",
         )
         (MODELS_DIR / "dl_thresholds.json").write_text(
             json.dumps(
-                {"TN5_textcnn": {lbl: round(float(chosen_thresh[i]), 2) for i, lbl in enumerate(GENRE_LABELS)}},
+                {"TN4_mlp": {lbl: round(float(chosen_thresh[i]), 2) for i, lbl in enumerate(GENRE_LABELS)}},
                 ensure_ascii=False,
                 indent=2,
             ),
             encoding="utf-8",
         )
 
-        ev_probs = predict_torch_probs(textcnn_model, seq_eval_loader, device=device)
+        ev_probs = predict_mlp_probs(mlp_model, mlp_eval_loader, device=device)
         ev_preds = apply_thresholds(ev_probs, thresholds=chosen_thresh, ensure_non_empty=True)
-        cnn_metrics = evaluate_model(eval_y, ev_preds, label_names=GENRE_LABELS)
+        mlp_metrics = evaluate_model(eval_y, ev_preds, label_names=GENRE_LABELS, y_prob=ev_probs)
         results_df = save_experiment_result(
-            experiment_id="TN5_textcnn",
-            model_name="TextCNN (Word Embedding)",
-            feature_type=f"PPMI-SVD Emb + Multi-scale CNN (max_len={max_len})",
-            metrics=cnn_metrics,
-            notes=f"{eval_split_name.capitalize()} set ({len(eval_y)} mẫu) | TextCNN (k=2,3,4; f={num_filters}; emb={emb_dim} PPMI-SVD; dynamic_pad) + sqrt pos_weight | {thresh_mode}",
+            experiment_id="TN4_mlp",
+            model_name="MLP (TF-IDF)",
+            feature_type="TF-IDF (1-2 gram)",
+            metrics=mlp_metrics,
+            notes=f"{eval_split_name.capitalize()} set ({len(eval_y)} mẫu) | MLP (512-256, drop=0.5, in_drop=0.3) + sqrt pos_weight | {thresh_mode}",
             output_path=EXPERIMENTS_CSV,
         )
 
         plot_dl_learning_curves(
-            {"TextCNN (PPMI-SVD)": cnn_history},
+            {"MLP (TF-IDF)": mlp_history},
             output_path=FIGURES_DIR / "dl_learning_curves.png",
         )
         plot_f1_per_label(
-            cnn_metrics["per_label"],
+            mlp_metrics["per_label"],
             label_names=GENRE_LABELS,
-            model_name="TextCNN (Word Embedding)",
+            model_name="MLP (TF-IDF)",
             output_path=FIGURES_DIR / "dl_f1_per_label.png",
         )
 
     plot_model_comparison(results_df, output_path=FIGURES_DIR / "all_models_comparison.png")
     print("\n=== KẾT QUẢ SO SÁNH MÔ HÌNH ===")
-    print(results_df[["experiment_id", "model_name", "accuracy", "macro_f1", "micro_f1", "hamming_loss"]])
+    print(results_df[["experiment_id", "model_name", "macro_f1", "micro_f1", "samples_f1", "macro_ap", "accuracy", "hamming_loss"]])
     return results_df
 
 

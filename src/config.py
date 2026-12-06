@@ -39,9 +39,9 @@ TRAIN_RATIO: float = 0.70
 VAL_RATIO: float = 0.15
 TEST_RATIO: float = 0.15
 MIN_SUMMARY_WORDS: int = 10
+MIN_CLEAN_TOKENS: int = 5
 MIN_SAMPLES_PER_LABEL: int = 5
 DEFAULT_THRESHOLD: float = 0.5
-TEXTCNN_MAX_LEN: int = 750
 
 # Danh sách 35 nhãn thể loại chuẩn (từ 42 thẻ gốc webtruyen.vn, bỏ 4 thẻ nguồn gốc địa lý, giữ 3 cặp gộp hợp lý)
 GENRE_LABELS: list[str] = [
@@ -169,10 +169,6 @@ LEAKAGE_KEYWORDS: list[str] = [
     "quan truong",
     "quân sự",
     "quan su",
-    "tâm linh",
-    "tam linh",
-    "kinh doanh",
-    "phát triển bản thân",
     "linh dị",
     "linh di",
     "mạt thế",

@@ -8,6 +8,19 @@ import unicodedata
 
 HTML_TAG_RE = re.compile(r"<[^>]+>")
 URL_RE = re.compile(r"(https?://\S+|www\.\S+)", re.IGNORECASE)
+COPYRIGHT_FOOTER_RE = re.compile(
+    r"(?:©\s*[^.]{0,180}?(?:all\s+rights\s+reserved|co\.,?\s*ltd\.?|joint\s+stock\s+company).*$|"
+    r"(?:shanghai\s+xuanting|vietnamese\s+publication\s+rights|zhiyuan\s+yuedu|douyin\s+vision).*$)",
+    re.IGNORECASE | re.DOTALL,
+)
+CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf\u3000-\u303f\uff00-\uffef]+")
+LITERAL_RN_VI_WORD_RE = re.compile(
+    r"(\b\w*[àáảãạăằắẳẵặâầấẩẫậđèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ"
+    r"ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ]\w*?)rn(?=\s|$|[A-ZÀ-ỸĐ\-])"
+)
+LITERAL_RN_PUNCT_RE = re.compile(r"([.:…!?\"'\)\]0-9])rn(?=\s|$|[A-ZÀ-ỸĐ\-])")
+LITERAL_RN_STANDALONE_RE = re.compile(r"(?<!\w)rn(?=\s|$|[A-ZÀ-ỸĐ\-])")
+LITERAL_FULLRN_RE = re.compile(r"\bfullrn\b", re.IGNORECASE)
 NON_WORD_RE = re.compile(r"[^\w\s]", re.UNICODE)
 MULTISPACE_RE = re.compile(r"\s+")
 WORD_RE = re.compile(r"\w+", re.UNICODE)
@@ -78,6 +91,8 @@ def _split_case_token(match: re.Match[str]) -> str:
             out.append(" ")
         elif prev.isupper() and ch.isupper() and nxt.islower():
             out.append(" ")
+        elif prev.isdigit() and ch.isupper():
+            out.append(" ")
         out.append(ch)
     return "".join(out)
 
@@ -100,9 +115,15 @@ def clean_text(text: object) -> str:
 
     text_str = unicodedata.normalize("NFC", text_str)
     text_str = html.unescape(text_str)
+    text_str = COPYRIGHT_FOOTER_RE.sub(" ", text_str)
     text_str = URL_RE.sub(" ", text_str)
     text_str = HTML_TAG_RE.sub(" ", text_str)
-    # Tách từ dính tại ranh giới hoa/thường (phải chạy TRƯỚC lower())
+    text_str = CJK_RE.sub(" ", text_str)
+    text_str = LITERAL_RN_VI_WORD_RE.sub(r"\1 ", text_str)
+    text_str = LITERAL_RN_PUNCT_RE.sub(r"\1 ", text_str)
+    text_str = LITERAL_RN_STANDALONE_RE.sub(" ", text_str)
+    text_str = LITERAL_FULLRN_RE.sub("full ", text_str)
+    # Tách từ dính tại ranh giới hoa/thường và số->Hoa (phải chạy TRƯỚC lower())
     text_str = split_case_boundaries(text_str)
     text_str = text_str.lower()
     text_str = text_str.replace("_", " ")

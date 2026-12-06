@@ -16,13 +16,15 @@ from sklearn.svm import LinearSVC
 
 from src.config import MODELS_DIR, RANDOM_STATE
 
+THRESHOLD_GRID: np.ndarray = np.round(np.linspace(0.05, 0.85, 81), 2)
+
 
 def get_linear_svm(
-    c: float = 1.0,
-    use_calibration: bool = False,
+    c: float = 0.25,
+    use_calibration: bool = True,
     class_weight: str | None = None,
 ):
-    """Mô hình ML #1: Linear SVM bọc OneVsRestClassifier cho bài toán đa nhãn."""
+    """Mô hình ML #2: Linear SVM (hiệu chỉnh xác suất Platt) bọc OneVsRestClassifier."""
     base_svm = LinearSVC(
         C=c,
         class_weight=class_weight,
@@ -31,27 +33,28 @@ def get_linear_svm(
     )
     if use_calibration:
         base_svm = CalibratedClassifierCV(base_svm, cv=3)
-    return OneVsRestClassifier(base_svm)
+    return OneVsRestClassifier(base_svm, n_jobs=-1)
 
 
 def get_logistic_regression(
-    c: float = 1.0,
-    class_weight: str | None = None,
+    c: float = 2.0,
+    class_weight: str | None = "balanced",
 ):
-    """Mô hình ML #2: Logistic Regression bọc OneVsRestClassifier."""
+    """Mô hình ML #3: Logistic Regression bọc OneVsRestClassifier."""
     return OneVsRestClassifier(
         LogisticRegression(
             C=c,
             max_iter=1000,
             class_weight=class_weight,
             random_state=RANDOM_STATE,
-        )
+        ),
+        n_jobs=-1,
     )
 
 
-def get_naive_bayes(alpha: float = 1.0):
-    """Mô hình ML #3: Multinomial Naive Bayes bọc OneVsRestClassifier."""
-    return OneVsRestClassifier(MultinomialNB(alpha=alpha))
+def get_naive_bayes(alpha: float = 0.05):
+    """Mô hình ML #1: Multinomial Naive Bayes bọc OneVsRestClassifier."""
+    return OneVsRestClassifier(MultinomialNB(alpha=alpha), n_jobs=-1)
 
 
 def get_random_forest(n_estimators: int = 200):
@@ -66,12 +69,12 @@ def get_random_forest(n_estimators: int = 200):
 def get_all_tfidf_models() -> dict[str, tuple[str, object]]:
     """Trả về 3 mô hình ML truyền thống sử dụng chung đầu vào TF-IDF."""
     return {
-        "linear_svm": ("Linear SVM (TF-IDF)", get_linear_svm(c=0.25, class_weight="balanced")),
+        "multinomial_nb": ("Multinomial NB (TF-IDF)", get_naive_bayes(alpha=0.1)),
+        "linear_svm": ("Linear SVM (TF-IDF)", get_linear_svm(c=0.1, use_calibration=True, class_weight=None)),
         "logistic_regression": (
             "Logistic Regression (TF-IDF)",
-            get_logistic_regression(c=1.0, class_weight="balanced"),
+            get_logistic_regression(c=5.0, class_weight=None),
         ),
-        "multinomial_nb": ("Multinomial NB (TF-IDF)", get_naive_bayes(alpha=0.05)),
     }
 
 
@@ -94,11 +97,11 @@ def tune_per_label_thresholds(
     y_prob: np.ndarray,
     grid: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Tìm ngưỡng quyết định tối ưu theo từng nhãn trên tập val để tối đa hóa F1."""
-    y_true_arr = np.asarray(y_true, dtype=int)
+    """Tìm ngưỡng quyết định tối ưu theo từng nhãn trên tập val để tối đa hóa F1 (phá hòa về gần 0.5)."""
+    y_true_arr = np.asarray(y_true, dtype=bool)
     y_prob_arr = np.asarray(y_prob, dtype=np.float32)
     candidates = (
-        np.round(np.linspace(0.15, 0.85, 15), 2)
+        THRESHOLD_GRID.astype(np.float32)
         if grid is None
         else np.asarray(grid, dtype=np.float32)
     )
@@ -106,24 +109,22 @@ def tune_per_label_thresholds(
     n_labels = y_true_arr.shape[1]
     best_thresholds = np.full(n_labels, 0.5, dtype=np.float32)
     for col in range(n_labels):
-        best_score = float(
-            f1_score(
-                y_true_arr[:, col],
-                (y_prob_arr[:, col] >= 0.5).astype(int),
-                zero_division=0,
-            )
-        )
-        for thresh in candidates:
-            score = float(
-                f1_score(
-                    y_true_arr[:, col],
-                    (y_prob_arr[:, col] >= float(thresh)).astype(int),
-                    zero_division=0,
-                )
-            )
-            if score > best_score:
-                best_score = score
-                best_thresholds[col] = float(thresh)
+        yt_col = y_true_arr[:, col]
+        yp_col = y_prob_arr[:, col]
+        base_pred = yp_col >= 0.5
+        base_tp = int(np.logical_and(base_pred, yt_col).sum())
+        base_denom = int(base_pred.sum() + yt_col.sum())
+        base_score = (2.0 * base_tp / base_denom) if base_denom > 0 else 0.0
+
+        preds_grid = yp_col[None, :] >= candidates[:, None]
+        tp = np.logical_and(preds_grid, yt_col[None, :]).sum(axis=1).astype(np.float64)
+        denom = (preds_grid.sum(axis=1) + int(yt_col.sum())).astype(np.float64)
+        scores = np.where(denom > 0.0, 2.0 * tp / denom, 0.0)
+
+        max_score = float(scores.max()) if len(scores) > 0 else 0.0
+        if max_score > base_score + 1e-12:
+            tied = candidates[scores >= max_score - 1e-12]
+            best_thresholds[col] = float(tied[int(np.argmin(np.abs(tied - 0.5)))])
     return best_thresholds
 
 

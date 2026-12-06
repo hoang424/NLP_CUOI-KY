@@ -18,6 +18,11 @@ LEADING_LABEL_PREFIX_RE = re.compile(
     r"(?<!\w)(?:thể\s*loại|văn\s*án)\s*[:\-]?",
     flags=re.IGNORECASE | re.UNICODE,
 )
+METADATA_VALUE_RE = re.compile(
+    r"(?<!\w)(?:(?:số\s*chương|độ\s*dài)\s*[:\-]?\s*\d+\s*(?:chương|tập|phần)?|"
+    r"tình\s*trạng(?:\s*bản\s*gốc)?\s*[:\-]?\s*(?:hoàn(?:\s*thành)?|full|đang\s*(?:ra|cập\s*nhật|tiến\s*hành))(?:\s*\d+\s*chương)?)(?!\w)",
+    flags=re.IGNORECASE | re.UNICODE,
+)
 
 
 def remove_label_leakage(
@@ -30,6 +35,7 @@ def remove_label_leakage(
 
     normalized_text = unicodedata.normalize("NFC", text)
     normalized_text = HEADER_GENRE_BLOCK_RE.sub(" ", normalized_text)
+    normalized_text = METADATA_VALUE_RE.sub(" ", normalized_text)
     normalized_text = LEADING_LABEL_PREFIX_RE.sub(" ", normalized_text)
 
     keywords = list(leakage_keywords) if leakage_keywords is not None else list(LEAKAGE_KEYWORDS)

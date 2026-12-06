@@ -198,6 +198,18 @@ def _clean_whitespace(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _merge_pipe_field(existing: str, value: str) -> str:
+    """Gộp thêm giá trị vào chuỗi phân cách bởi '|' (không trùng lặp, không phân biệt hoa thường)."""
+    items = [part.strip() for part in str(existing or "").split("|") if part.strip()]
+    seen_lower = {item.lower() for item in items}
+    for part in str(value or "").split("|"):
+        cleaned = part.strip()
+        if cleaned and cleaned.lower() not in seen_lower:
+            seen_lower.add(cleaned.lower())
+            items.append(cleaned)
+    return "|".join(items)
+
+
 _BLOCK_TAGS: frozenset[str] = frozenset(
     {"br", "p", "div", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "td", "blockquote"}
 )
@@ -680,7 +692,7 @@ def crawl_webtruyen(
     )
 
     cache_path = output_csv.with_suffix(".story_cache.jsonl")
-    records: list[dict[str, Any]] = []
+    records_by_url: dict[str, dict[str, Any]] = {}
     done_categories: set[str] = set()
     story_cache: dict[str, dict[str, Any] | None] = {}
 
@@ -688,15 +700,29 @@ def crawl_webtruyen(
         if output_csv.exists() and output_csv.stat().st_size > 0:
             prev_df = pd.read_csv(output_csv, encoding="utf-8")
             for rec in prev_df.fillna("").to_dict("records"):
-                cat_done = str(rec.get("category_crawled", "")).strip()
-                if cat_done:
-                    done_categories.add(cat_done)
+                cat_field = str(rec.get("category_crawled", "")).strip()
+                for cat_done in cat_field.split("|"):
+                    cat_done = cat_done.strip()
+                    if cat_done:
+                        done_categories.add(cat_done)
                 rec_url = str(rec.get("url", "")).strip()
-                if rec_url and rec_url not in story_cache:
+                if not rec_url:
+                    continue
+                if rec_url in records_by_url:
+                    records_by_url[rec_url]["genres_raw"] = _merge_pipe_field(
+                        str(records_by_url[rec_url].get("genres_raw", "")),
+                        str(rec.get("genres_raw", "")),
+                    )
+                    records_by_url[rec_url]["category_crawled"] = _merge_pipe_field(
+                        str(records_by_url[rec_url].get("category_crawled", "")),
+                        cat_field,
+                    )
+                else:
+                    records_by_url[rec_url] = dict(rec)
+                if rec_url not in story_cache:
                     cached = dict(rec)
                     cached["category_crawled"] = ""
                     story_cache[rec_url] = cached
-                records.append(rec)
         if cache_path.exists():
             with cache_path.open("r", encoding="utf-8") as fp:
                 for line in fp:
@@ -707,12 +733,16 @@ def crawl_webtruyen(
                         item = json.loads(line)
                     except json.JSONDecodeError:
                         continue
+                    done_cat = str(item.get("done_cat", "")).strip()
+                    if done_cat:
+                        done_categories.add(done_cat)
+                        continue
                     u = str(item.get("url", "")).strip()
-                    if u:
+                    if u and "rec" in item:
                         story_cache[u] = item.get("rec")
-        if records or story_cache:
+        if records_by_url or story_cache:
             print(
-                f"[webtruyen.vn] Resume: đã nạp {len(records)} dòng từ {len(done_categories)} thể loại, "
+                f"[webtruyen.vn] Resume: đã nạp {len(records_by_url)} truyện duy nhất từ {len(done_categories)} thể loại, "
                 f"cache {len(story_cache)} truyện.",
                 flush=True,
             )
@@ -803,31 +833,44 @@ def crawl_webtruyen(
             _flush_cache_batch(pending_batch)
 
         added_in_cat = 0
+        merged_in_cat = 0
         for u in cat_urls:
             base_rec = story_cache.get(u)
             if base_rec is None:
                 continue
-            rec = dict(base_rec)
-            existing_genres = [g.strip() for g in str(rec.get("genres_raw", "")).split("|") if g.strip()]
-            if cat_name and cat_name not in existing_genres:
-                existing_genres.append(cat_name)
-            rec["genres_raw"] = "|".join(existing_genres)
-            rec["category_crawled"] = cat_name
-            records.append(rec)
-            added_in_cat += 1
+            if u in records_by_url:
+                records_by_url[u]["genres_raw"] = _merge_pipe_field(
+                    str(records_by_url[u].get("genres_raw", "")),
+                    cat_name,
+                )
+                records_by_url[u]["category_crawled"] = _merge_pipe_field(
+                    str(records_by_url[u].get("category_crawled", "")),
+                    cat_name,
+                )
+                merged_in_cat += 1
+            else:
+                rec = dict(base_rec)
+                rec["genres_raw"] = _merge_pipe_field(str(rec.get("genres_raw", "")), cat_name)
+                rec["category_crawled"] = cat_name
+                records_by_url[u] = rec
+                added_in_cat += 1
 
         print(
             f"  [{cat_idx}/{len(cat_list)}] {cat_name}: {target_pages}/{detected_max_page} trang, "
-            f"{len(cat_urls)} URL, mới tải {len(missing_urls)} truyện, thêm {added_in_cat} bản ghi "
-            f"(tổng thô: {len(records)})",
+            f"{len(cat_urls)} URL, mới tải {len(missing_urls)} truyện, thêm mới {added_in_cat}, gộp nhãn {merged_in_cat} "
+            f"(tổng duy nhất: {len(records_by_url)})",
             flush=True,
         )
 
-        if checkpoint_every_cat and records:
-            _save_raw_records(records, "WT", output_csv, sort_records=False)
+        if checkpoint_every_cat:
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            with cache_path.open("a", encoding="utf-8") as fp:
+                fp.write(json.dumps({"done_cat": cat_name}, ensure_ascii=False) + "\n")
+            if records_by_url:
+                _save_raw_records(list(records_by_url.values()), "WT", output_csv, sort_records=False)
 
-    if records:
-        df = _save_raw_records(records, "WT", output_csv, sort_records=False)
+    if records_by_url:
+        df = _save_raw_records(list(records_by_url.values()), "WT", output_csv, sort_records=False)
     else:
         cols = RAW_ORDERED_COLS + ["category_crawled"]
         df = pd.DataFrame(columns=cols)
@@ -837,7 +880,7 @@ def crawl_webtruyen(
     if cache_path.exists():
         cache_path.unlink()
 
-    print(f"[webtruyen.vn] Hoàn tất: {len(df)} bản ghi thô -> {output_csv}", flush=True)
+    print(f"[webtruyen.vn] Hoàn tất: {len(df)} bản ghi duy nhất -> {output_csv}", flush=True)
     return df
 
 
@@ -1108,7 +1151,7 @@ def crawl_truyenfull(
     )
 
     story_cache: dict[str, dict[str, Any] | None] = {}
-    records: list[dict[str, Any]] = []
+    records_by_url: dict[str, dict[str, Any]] = {}
 
     def _fetch_cat_page(cat_slug: str, page_num: int) -> tuple[int, list[str]]:
         page_url = (
@@ -1178,27 +1221,43 @@ def crawl_truyenfull(
                     story_cache[target_u] = parsed_rec
 
         added_in_cat = 0
+        merged_in_cat = 0
         for u in cat_urls:
             base_rec = story_cache.get(u)
             if base_rec is None:
                 continue
-            rec = dict(base_rec)
-            existing_genres = [g.strip() for g in str(rec.get("genres_raw", "")).split("|") if g.strip()]
-            if cat_name and cat_name not in existing_genres:
-                existing_genres.append(cat_name)
-            rec["genres_raw"] = "|".join(existing_genres)
-            rec["category_crawled"] = cat_name
-            records.append(rec)
-            added_in_cat += 1
+            if u in records_by_url:
+                records_by_url[u]["genres_raw"] = _merge_pipe_field(
+                    str(records_by_url[u].get("genres_raw", "")),
+                    cat_name,
+                )
+                records_by_url[u]["category_crawled"] = _merge_pipe_field(
+                    str(records_by_url[u].get("category_crawled", "")),
+                    cat_name,
+                )
+                merged_in_cat += 1
+            else:
+                rec = dict(base_rec)
+                rec["genres_raw"] = _merge_pipe_field(str(rec.get("genres_raw", "")), cat_name)
+                rec["category_crawled"] = cat_name
+                records_by_url[u] = rec
+                added_in_cat += 1
 
         print(
             f"  [{cat_idx}/{len(cat_list)}] {cat_name}: {target_pages}/{detected_max} trang, "
-            f"{len(cat_urls)} URL, mới tải {len(missing_urls)} truyện, thêm {added_in_cat} bản ghi",
+            f"{len(cat_urls)} URL, mới tải {len(missing_urls)} truyện, thêm mới {added_in_cat}, gộp nhãn {merged_in_cat} "
+            f"(tổng duy nhất: {len(records_by_url)})",
             flush=True,
         )
 
-    df = _save_raw_records(records, "TF", output_csv, sort_records=False)
-    print(f"[truyenfull.live] Hoàn tất: {len(df)} bản ghi thô -> {output_csv}", flush=True)
+    if records_by_url:
+        df = _save_raw_records(list(records_by_url.values()), "TF", output_csv, sort_records=False)
+    else:
+        cols = RAW_ORDERED_COLS + ["category_crawled"]
+        df = pd.DataFrame(columns=cols)
+        output_csv.parent.mkdir(parents=True, exist_ok=True)
+        df.to_csv(output_csv, index=False, encoding="utf-8")
+    print(f"[truyenfull.live] Hoàn tất: {len(df)} bản ghi duy nhất -> {output_csv}", flush=True)
     return df
 
 

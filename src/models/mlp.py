@@ -1,4 +1,4 @@
-"""Kiến trúc Deep Learning PyTorch: TextCNN đa nhãn trên Word Embedding."""
+"""Kiến trúc Deep Learning PyTorch: Multi-Layer Perceptron (MLP) đa nhãn trên đặc trưng TF-IDF."""
 
 from __future__ import annotations
 
@@ -6,146 +6,134 @@ import contextlib
 import copy
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 from sklearn.metrics import f1_score
 
 from src.config import DEFAULT_THRESHOLD, MODELS_DIR, RANDOM_STATE
-from src.models.ml_models import apply_thresholds, tune_per_label_thresholds
+from src.evaluation.metrics import _safe_macro_ap
+from src.models.ml_models import THRESHOLD_GRID, apply_thresholds, tune_per_label_thresholds
 
 try:
     import torch
     import torch.nn as nn
-    import torch.nn.functional as F
 except ImportError:  # pragma: no cover - chỉ yêu cầu khi chạy nhánh PyTorch
     torch = None
     nn = None
-    F = None
 
 
 def _require_torch() -> None:
     if torch is None or nn is None:
         raise ImportError(
-            "Cần cài đặt PyTorch để sử dụng TextCNNClassifier: pip install torch"
+            "Cần cài đặt PyTorch để sử dụng TFIDFMLPClassifier: pip install torch"
         )
 
 
 if nn is not None:
 
-    class TextCNNClassifier(nn.Module):
-        """Mô hình TextCNN đa nhãn (Multi-scale Conv1d + Global Max & Masked Mean Pooling)."""
+    class TFIDFMLPClassifier(nn.Module):
+        """Mô hình MLP đa nhãn (Linear -> BatchNorm1d -> GELU -> Dropout) trên vector TF-IDF."""
 
         def __init__(
             self,
-            vocab_size: int,
+            input_dim: int,
             num_classes: int,
-            embedding_dim: int = 128,
-            num_filters: int = 64,
-            kernel_sizes: tuple[int, ...] = (2, 3, 4),
-            dropout: float = 0.35,
-            pretrained_embeddings: np.ndarray | None = None,
-            freeze_embeddings: bool = False,
-            spatial_dropout: float = 0.15,
+            hidden_dims: Sequence[int] = (512, 256),
+            dropout: float = 0.4,
+            input_dropout: float = 0.2,
         ) -> None:
             super().__init__()
-            self.kernel_sizes = tuple(int(k) for k in kernel_sizes)
-            self.num_filters = int(num_filters)
+            self.input_dim = int(input_dim)
+            self.num_classes = int(num_classes)
+            self.hidden_dims = tuple(int(h) for h in hidden_dims)
             self.dropout_rate = float(dropout)
-            self.spatial_dropout_rate = float(spatial_dropout)
+            self.input_dropout_rate = float(input_dropout)
 
-            self.embedding = nn.Embedding(vocab_size, embedding_dim, padding_idx=0)
-            if pretrained_embeddings is not None:
-                weight = torch.tensor(pretrained_embeddings, dtype=torch.float32)
-                self.embedding = nn.Embedding.from_pretrained(
-                    weight, freeze=freeze_embeddings, padding_idx=0
-                )
+            layers: list[nn.Module] = []
+            if self.input_dropout_rate > 0.0:
+                layers.append(nn.Dropout(self.input_dropout_rate))
 
-            emb_dim = self.embedding.embedding_dim
-            self.embedding_dim = emb_dim
-            self.spatial_drop = (
-                nn.Dropout2d(spatial_dropout) if spatial_dropout > 0 else None
-            )
-            self.dropout = nn.Dropout(dropout)
-
-            self.convs = nn.ModuleList(
-                [
-                    nn.Sequential(
-                        nn.Conv1d(
-                            in_channels=emb_dim,
-                            out_channels=num_filters,
-                            kernel_size=k,
-                            padding=0,
-                        ),
-                        nn.BatchNorm1d(num_filters),
+            prev_dim = self.input_dim
+            for h_dim in self.hidden_dims:
+                layers.extend(
+                    [
+                        nn.Linear(prev_dim, h_dim),
+                        nn.BatchNorm1d(h_dim),
                         nn.GELU(),
-                    )
-                    for k in self.kernel_sizes
-                ]
-            )
-
-            total_filters = len(self.kernel_sizes) * num_filters
-            proj_dim = num_filters * 2
-            self.classifier = nn.Sequential(
-                nn.Linear(total_filters * 2, proj_dim),
-                nn.BatchNorm1d(proj_dim),
-                nn.GELU(),
-                nn.Dropout(dropout),
-                nn.Linear(proj_dim, num_classes),
-            )
-
-        def forward(self, input_ids: torch.Tensor) -> torch.Tensor:
-            mask = input_ids != 0
-            embedded = self.embedding(input_ids)
-            if self.spatial_drop is not None:
-                embedded = (
-                    self.spatial_drop(embedded.transpose(1, 2).unsqueeze(-1))
-                    .squeeze(-1)
-                    .transpose(1, 2)
+                        nn.Dropout(self.dropout_rate),
+                    ]
                 )
-            else:
-                embedded = self.dropout(embedded)
+                prev_dim = h_dim
 
-            x = embedded.transpose(1, 2)
-            pooled_branches: list[torch.Tensor] = []
-            seq_len = x.size(-1)
+            layers.append(nn.Linear(prev_dim, self.num_classes))
+            self.net = nn.Sequential(*layers)
 
-            for k, conv in zip(self.kernel_sizes, self.convs):
-                if seq_len < k:
-                    pad_amt = k - seq_len
-                    x_in = F.pad(x, (0, pad_amt))
-                    mask_in = F.pad(mask, (0, pad_amt), value=False)
-                else:
-                    x_in = x
-                    mask_in = mask
-
-                conv_out = conv(x_in)
-                win_mask = mask_in[:, : conv_out.size(-1)]
-                win_mask_exp = win_mask.unsqueeze(1)
-
-                mask_float = win_mask_exp.float()
-                lengths = mask_float.sum(dim=-1).clamp(min=1.0)
-                mean_pool = (conv_out * mask_float).sum(dim=-1) / lengths
-
-                mask_val = -1e4 if conv_out.dtype == torch.float16 else -1e9
-                masked_for_max = conv_out.masked_fill(~win_mask_exp, mask_val)
-                max_pool = masked_for_max.max(dim=-1).values
-                all_pad = ~win_mask.any(dim=1, keepdim=True)
-                max_pool = torch.where(all_pad, torch.zeros_like(max_pool), max_pool)
-
-                pooled_branches.append(max_pool)
-                pooled_branches.append(mean_pool)
-
-            features = torch.cat(pooled_branches, dim=1)
-            return self.classifier(self.dropout(features))
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return self.net(x)
 
 else:
 
-    class TextCNNClassifier:  # pragma: no cover
+    class TFIDFMLPClassifier:  # pragma: no cover
         """Placeholder báo lỗi rõ ràng khi chưa cài PyTorch."""
 
         def __init__(self, *args, **kwargs) -> None:
             _require_torch()
+
+
+def make_sparse_dataloader(
+    x_matrix: Any,
+    labels: np.ndarray | None = None,
+    batch_size: int = 256,
+    shuffle: bool = False,
+    pin_memory: bool = False,
+    seed: int = RANDOM_STATE,
+) -> Any:
+    """Tạo DataLoader PyTorch giải nén từng mini-batch từ ma trận thưa CSR hoặc numpy array."""
+    _require_torch()
+    from torch.utils.data import DataLoader, Dataset
+
+    is_sparse = hasattr(x_matrix, "tocsr")
+    x_data = x_matrix.tocsr() if is_sparse else np.asarray(x_matrix, dtype=np.float32)
+    n_samples = int(x_data.shape[0])
+    y_data = np.asarray(labels, dtype=np.float32) if labels is not None else None
+
+    class _IndexDataset(Dataset):
+        def __len__(self) -> int:
+            return n_samples
+
+        def __getitem__(self, idx: int) -> int:
+            return idx
+
+    def _collate(indices: list[int]):
+        idx_arr = np.asarray(indices, dtype=np.int64)
+        if is_sparse:
+            x_batch = x_data[idx_arr].toarray().astype(np.float32, copy=False)
+        else:
+            x_batch = np.asarray(x_data[idx_arr], dtype=np.float32)
+        x_tensor = torch.from_numpy(x_batch)
+        if y_data is None:
+            return (x_tensor,)
+        y_batch = np.asarray(y_data[idx_arr], dtype=np.float32)
+        return x_tensor, torch.from_numpy(y_batch)
+
+    generator = None
+    drop_last = False
+    if shuffle:
+        generator = torch.Generator()
+        generator.manual_seed(int(seed))
+        if n_samples > batch_size and (n_samples % batch_size == 1):
+            drop_last = True
+
+    return DataLoader(
+        _IndexDataset(),
+        batch_size=int(batch_size),
+        shuffle=bool(shuffle),
+        drop_last=drop_last,
+        collate_fn=_collate,
+        pin_memory=bool(pin_memory),
+        generator=generator,
+    )
 
 
 def compute_pos_weights(
@@ -181,7 +169,7 @@ def _make_grad_scaler(amp_enabled: bool):
     return torch.cuda.amp.GradScaler(enabled=True)  # pragma: no cover
 
 
-def predict_torch_probs(
+def predict_mlp_probs(
     model: Any,
     data_loader: Any,
     device: str = "cpu",
@@ -199,23 +187,23 @@ def predict_torch_probs(
     return np.vstack(probs_batches).astype(np.float32)
 
 
-def train_torch_multilabel(
+def train_mlp_multilabel(
     model: Any,
     train_loader: Any,
     val_loader: Any,
     y_val: np.ndarray,
-    epochs: int = 10,
-    lr: float = 3e-3,
-    weight_decay: float = 1e-4,
+    epochs: int = 15,
+    lr: float = 2e-3,
+    weight_decay: float = 1e-3,
     pos_weight: Any = None,
     patience: int = 4,
     device: str = "cpu",
     use_scheduler: bool = True,
     scheduler_type: str = "onecycle",
     use_amp: bool = True,
-    tune_val_thresholds_each_epoch: bool = False,
+    tune_val_thresholds_each_epoch: bool = True,
 ) -> tuple[Any, dict[str, list[float]]]:
-    """Huấn luyện mô hình PyTorch đa nhãn với Early Stopping, Scheduler và AMP."""
+    """Huấn luyện mô hình MLP đa nhãn với Early Stopping theo val Macro PR-AUC."""
     _require_torch()
     if str(device) == "cpu":
         torch.set_num_threads(max(4, os.cpu_count() or 4))
@@ -255,10 +243,12 @@ def train_torch_multilabel(
         "val_loss": [],
         "val_macro_f1": [],
         "val_micro_f1": [],
+        "val_macro_ap": [],
     }
-    best_macro_f1 = -1.0
+    best_monitor = -1.0
     best_state = copy.deepcopy(model.state_dict())
     no_improve = 0
+    y_val_int = np.asarray(y_val, dtype=int)
 
     for _ in range(epochs):
         model.train()
@@ -311,8 +301,9 @@ def train_torch_multilabel(
 
         val_loss = val_loss_sum / max(1, val_items)
         val_probs = np.vstack(val_probs_list)
+        val_macro_ap = _safe_macro_ap(y_val_int, val_probs)
         if tune_val_thresholds_each_epoch:
-            epoch_thresh = tune_per_label_thresholds(y_val, val_probs)
+            epoch_thresh = tune_per_label_thresholds(y_val_int, val_probs, grid=THRESHOLD_GRID)
             val_preds = apply_thresholds(
                 val_probs, thresholds=epoch_thresh, ensure_non_empty=True
             )
@@ -320,12 +311,13 @@ def train_torch_multilabel(
             val_preds = apply_thresholds(
                 val_probs, thresholds=DEFAULT_THRESHOLD, ensure_non_empty=True
             )
-        val_macro = float(f1_score(y_val, val_preds, average="macro", zero_division=0))
-        val_micro = float(f1_score(y_val, val_preds, average="micro", zero_division=0))
+        val_macro = float(f1_score(y_val_int, val_preds, average="macro", zero_division=0))
+        val_micro = float(f1_score(y_val_int, val_preds, average="micro", zero_division=0))
+        monitor_score = val_macro_ap if y_val_int.sum() > 0 else val_macro
 
         if scheduler is not None and not step_per_batch:
             if isinstance(scheduler, torch.optim.lr_scheduler.ReduceLROnPlateau):
-                scheduler.step(val_macro)
+                scheduler.step(monitor_score)
             else:
                 scheduler.step()
 
@@ -333,9 +325,10 @@ def train_torch_multilabel(
         history["val_loss"].append(round(val_loss, 4))
         history["val_macro_f1"].append(round(val_macro, 4))
         history["val_micro_f1"].append(round(val_micro, 4))
+        history["val_macro_ap"].append(round(val_macro_ap, 4))
 
-        if val_macro > best_macro_f1:
-            best_macro_f1 = val_macro
+        if monitor_score > best_monitor:
+            best_monitor = monitor_score
             best_state = copy.deepcopy(model.state_dict())
             no_improve = 0
         else:
@@ -347,24 +340,12 @@ def train_torch_multilabel(
     return model, history
 
 
-def predict_from_logits(
-    logits: np.ndarray,
-    threshold: float = DEFAULT_THRESHOLD,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Chuyển logits sang xác suất sigmoid và nhãn nhị phân theo ngưỡng."""
-    probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -20.0, 20.0)))
-    preds = (probs >= threshold).astype(int)
-    return preds, probs
-
-
-def save_textcnn_checkpoint(
-    model: TextCNNClassifier,
-    vocab: dict[str, int],
-    max_len: int,
+def save_mlp_checkpoint(
+    model: TFIDFMLPClassifier,
     thresholds: list[float] | np.ndarray,
-    path: Path = MODELS_DIR / "textcnn.pt",
+    path: Path = MODELS_DIR / "mlp.pt",
 ) -> Path:
-    """Lưu trọng số và siêu tham số TextCNN xuống đĩa."""
+    """Lưu trọng số và cấu hình MLP xuống đĩa."""
     _require_torch()
     path.parent.mkdir(parents=True, exist_ok=True)
     thresh_list = (
@@ -373,14 +354,11 @@ def save_textcnn_checkpoint(
     torch.save(
         {
             "state_dict": model.state_dict(),
-            "vocab": vocab,
-            "max_len": int(max_len),
-            "embedding_dim": int(model.embedding_dim),
-            "num_filters": int(model.num_filters),
-            "kernel_sizes": list(model.kernel_sizes),
+            "input_dim": int(model.input_dim),
+            "num_classes": int(model.num_classes),
+            "hidden_dims": list(model.hidden_dims),
             "dropout": float(model.dropout_rate),
-            "spatial_dropout": float(model.spatial_dropout_rate),
-            "num_classes": int(model.classifier[-1].out_features),
+            "input_dropout": float(model.input_dropout_rate),
             "thresholds": thresh_list,
         },
         path,
@@ -388,30 +366,28 @@ def save_textcnn_checkpoint(
     return path
 
 
-def load_textcnn_checkpoint(
-    path: Path = MODELS_DIR / "textcnn.pt",
+def load_mlp_checkpoint(
+    path: Path = MODELS_DIR / "mlp.pt",
     device: str = "cpu",
 ) -> dict[str, Any]:
-    """Nạp mô hình TextCNN đã lưu cùng vocab, max_len và ngưỡng."""
+    """Nạp mô hình MLP đã lưu cùng cấu hình kiến trúc và ngưỡng."""
     _require_torch()
     if not path.exists():
-        raise FileNotFoundError(f"Không tìm thấy checkpoint TextCNN tại {path}")
+        raise FileNotFoundError(f"Không tìm thấy checkpoint MLP tại {path}")
     ckpt = torch.load(path, map_location=device, weights_only=False)
-    model = TextCNNClassifier(
-        vocab_size=len(ckpt["vocab"]),
+    model = TFIDFMLPClassifier(
+        input_dim=int(ckpt["input_dim"]),
         num_classes=int(ckpt["num_classes"]),
-        embedding_dim=int(ckpt["embedding_dim"]),
-        num_filters=int(ckpt.get("num_filters", 64)),
-        kernel_sizes=tuple(int(k) for k in ckpt.get("kernel_sizes", (2, 3, 4))),
-        dropout=float(ckpt.get("dropout", 0.35)),
-        spatial_dropout=float(ckpt.get("spatial_dropout", 0.15)),
+        hidden_dims=tuple(int(h) for h in ckpt.get("hidden_dims", (512, 256))),
+        dropout=float(ckpt.get("dropout", 0.4)),
+        input_dropout=float(ckpt.get("input_dropout", 0.2)),
     )
     model.load_state_dict(ckpt["state_dict"])
     model.to(device)
     model.eval()
     return {
         "model": model,
-        "vocab": ckpt["vocab"],
-        "max_len": int(ckpt["max_len"]),
+        "input_dim": int(ckpt["input_dim"]),
+        "hidden_dims": tuple(int(h) for h in ckpt.get("hidden_dims", (512, 256))),
         "thresholds": ckpt.get("thresholds"),
     }

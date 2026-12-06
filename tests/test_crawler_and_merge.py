@@ -1,6 +1,9 @@
 """Unit test cho bộ cào WebTruyen và bước khử trùng lặp ở tiền xử lý."""
 
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 import lxml.html
 import pandas as pd
@@ -12,12 +15,15 @@ from src.crawl.crawler import (
     _extract_webtruyen_category_story_urls,
     _extract_webtruyen_max_page,
     _is_valid_webnovel_url,
+    _merge_pipe_field,
+    crawl_webtruyen,
     parse_metruyenchu_story_html,
     parse_truyenfull_story_html,
     parse_webnovel_story_html,
     parse_webtruyen_story_html,
 )
 from src.crawl.merge_data import deduplicate_stories, normalize_genres, normalize_title
+from src.crawl.url_fetcher import extract_story_from_html, validate_story_url
 
 
 class TestCrawlerAndMerge(unittest.TestCase):
@@ -313,6 +319,130 @@ class TestCrawlerAndMerge(unittest.TestCase):
             "khac",
         ]
         self.assertEqual(labels, expected)
+
+    def test_merge_pipe_field_and_crawl_webtruyen_deduplicates_by_url(self) -> None:
+        self.assertEqual(_merge_pipe_field("Tiên Hiệp|Huyền Huyễn", "tiên hiệp"), "Tiên Hiệp|Huyền Huyễn")
+        self.assertEqual(_merge_pipe_field("Tiên Hiệp", "Kiếm Hiệp"), "Tiên Hiệp|Kiếm Hiệp")
+        self.assertEqual(_merge_pipe_field("", "Ngôn Tình"), "Ngôn Tình")
+
+        cat1_html = """
+        <html><body><div class="col-truyen-main">
+          <h3><a href="https://wetruyen.com/truyen-chung.101/">Truyện Chung</a></h3>
+          <h3><a href="https://wetruyen.com/truyen-rieng-1.102/">Truyện Riêng 1</a></h3>
+        </div></body></html>
+        """
+        cat2_html = """
+        <html><body><div class="col-truyen-main">
+          <h3><a href="https://wetruyen.com/truyen-chung.101/">Truyện Chung</a></h3>
+          <h3><a href="https://wetruyen.com/truyen-rieng-2.103/">Truyện Riêng 2</a></h3>
+        </div></body></html>
+        """
+
+        def _make_story_html(title: str, genre: str, desc: str) -> str:
+            return f"""
+            <html><body>
+              <h1>{title}</h1>
+              <div class="info-holder"><div class="info">
+                <a itemprop="genre">{genre}</a>
+              </div></div>
+              <div itemprop="description">{desc}</div>
+            </body></html>
+            """
+
+        pages = {
+            "https://wetruyen.com/truyen-tien-hiep/full/": cat1_html,
+            "https://wetruyen.com/truyen-kiem-hiep/full/": cat2_html,
+            "https://wetruyen.com/truyen-chung.101/": _make_story_html(
+                "Truyện Chung",
+                "Tiên Hiệp",
+                "Thiếu niên bước vào con đường tu luyện gian nan qua nhiều cảnh giới và trận chiến khốc liệt.",
+            ),
+            "https://wetruyen.com/truyen-rieng-1.102/": _make_story_html(
+                "Truyện Riêng 1",
+                "Tiên Hiệp",
+                "Câu chuyện tu chân trường sinh vượt qua muôn trùng kiếp nạn trên đại lục rộng lớn.",
+            ),
+            "https://wetruyen.com/truyen-rieng-2.103/": _make_story_html(
+                "Truyện Riêng 2",
+                "Kiếm Hiệp",
+                "Hành trình hành tẩu giang hồ bảo vệ chính nghĩa của vị thiếu hiệp trẻ tuổi đầy tài năng.",
+            ),
+        }
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_csv = Path(tmpdir) / "webtruyen_raw.csv"
+            with patch("src.crawl.crawler.fetch_page", side_effect=lambda url, **kwargs: pages[url]):
+                df = crawl_webtruyen(
+                    output_csv=out_csv,
+                    categories=[("truyen-tien-hiep", "Tiên Hiệp"), ("truyen-kiem-hiep", "Kiếm Hiệp")],
+                    max_workers=2,
+                    delay_per_request=0.0,
+                    checkpoint_every_cat=True,
+                )
+
+            self.assertEqual(len(df), 3)
+            self.assertEqual(df["url"].nunique(), 3)
+            shared_row = df[df["url"] == "https://wetruyen.com/truyen-chung.101/"].iloc[0]
+            self.assertEqual(shared_row["genres_raw"], "Tiên Hiệp|Kiếm Hiệp")
+            self.assertEqual(shared_row["category_crawled"], "Tiên Hiệp|Kiếm Hiệp")
+
+    def test_validate_story_url_blocks_local_and_private_targets(self) -> None:
+        with self.assertRaises(ValueError):
+            validate_story_url("file:///etc/passwd")
+        with self.assertRaises(ValueError):
+            validate_story_url("http://localhost:8501/story")
+        with self.assertRaises(ValueError):
+            validate_story_url("http://127.0.0.1/story")
+        with self.assertRaises(ValueError):
+            validate_story_url("http://192.168.1.10/story")
+
+        with patch(
+            "src.crawl.url_fetcher.socket.getaddrinfo",
+            return_value=[(2, 1, 6, "", ("93.184.216.34", 443))],
+        ):
+            self.assertEqual(
+                validate_story_url("  https://wetruyen.com/pham-nhan-tu-tien.1/  "),
+                "https://wetruyen.com/pham-nhan-tu-tien.1/",
+            )
+
+    def test_extract_story_from_html_known_domain_with_web_genres(self) -> None:
+        html = """
+        <html><body>
+          <h1>Phàm Nhân Tu Tiên</h1>
+          <div class="info-holder">
+            <a itemprop="author">Vong Ngữ</a>
+            <a itemprop="genre">Tiên Hiệp</a>
+            <a itemprop="genre">Huyền Huyễn</a>
+          </div>
+          <div itemprop="description">
+            <p>Hàn Lập vốn chỉ là một thiếu niên bình thường ở sơn thôn hẻo lánh,</p>
+            <p>vô tình gia nhập tiểu môn phái trên giang hồ và bước lên con đường tu tiên.</p>
+          </div>
+        </body></html>
+        """
+        story = extract_story_from_html(html, "https://wetruyen.com/pham-nhan-tu-tien.1/")
+        self.assertEqual(story["title"], "Phàm Nhân Tu Tiên")
+        self.assertIn("Hàn Lập vốn chỉ là một thiếu niên bình thường", story["summary"])
+        self.assertEqual(story["web_genres"], ["tien_hiep", "huyen_huyen"])
+
+    def test_extract_story_from_html_generic_og_fallback(self) -> None:
+        html = """
+        <html>
+          <head>
+            <meta property="og:description" content="Thiếu nữ xuyên về thời cổ đại và dùng tài kinh doanh nuôi sống gia đình nhỏ." />
+          </head>
+          <body>
+            <h1>Điền Viên Lục</h1>
+          </body>
+        </html>
+        """
+        story = extract_story_from_html(html, "https://example-novel-site.vn/dien-vien-luc")
+        self.assertEqual(story["title"], "Điền Viên Lục")
+        self.assertEqual(
+            story["summary"],
+            "Thiếu nữ xuyên về thời cổ đại và dùng tài kinh doanh nuôi sống gia đình nhỏ.",
+        )
+        self.assertEqual(story["web_genres"], [])
 
 
 if __name__ == "__main__":

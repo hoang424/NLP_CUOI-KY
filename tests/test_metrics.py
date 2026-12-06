@@ -29,6 +29,19 @@ class TestMetrics(unittest.TestCase):
         self.assertEqual(metrics["hamming_loss"], 0.25)
         self.assertGreater(metrics["micro_f1"], 0.0)
 
+    def test_evaluate_model_with_probabilities(self) -> None:
+        y_true = np.array([[1, 0], [0, 1], [1, 1]])
+        y_pred = np.array([[1, 0], [0, 1], [1, 0]])
+        y_prob = np.array([[0.9, 0.1], [0.2, 0.85], [0.8, 0.4]])
+        metrics = evaluate_model(y_true, y_pred, label_names=["a", "b"], y_prob=y_prob)
+
+        self.assertIn("samples_f1", metrics)
+        self.assertIn("macro_ap", metrics)
+        self.assertIn("avg_pred_labels", metrics)
+        self.assertGreater(metrics["samples_f1"], 0.7)
+        self.assertEqual(metrics["macro_ap"], 1.0)
+        self.assertEqual(metrics["avg_pred_labels"], 1.0)
+
     def test_save_experiment_result_writes_and_updates_csv(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             csv_path = Path(tmpdir) / "experiments.csv"

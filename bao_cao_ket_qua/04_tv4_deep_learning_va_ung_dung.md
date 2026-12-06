@@ -1,68 +1,90 @@
-# Báo cáo Kết quả Phần 4: Deep Learning, Pipeline tổng & Ứng dụng Demo — _TV4_
+# Báo cáo Kết quả Phần 4: Deep Learning MLP (TF-IDF), Đối chiếu hệ thống và Ứng dụng Demo — _TV4_
 
 - **Phụ trách:** Thành viên 4 (`feat/dl-app`)
-- **Trạng thái:** **Đã hoàn thành Giai đoạn 5b (Deep Learning), 5c (Phân tích lỗi) và Giai đoạn 6 (Ứng dụng Streamlit) theo bộ 35 nhãn chuẩn (`20.852` mẫu đa nguồn) với độ dài chuẩn `max_len = 750` (p99.9) kết hợp Dynamic Padding theo batch.**
+- **Phạm vi mảng việc:** Tiếp nhận bộ dữ liệu sạch [stories_clean.csv](../data/processed/stories_clean.csv) (`20.805` mẫu; `train = 14.603`, `val = 3.085`, `test = 3.117`), ma trận đặc trưng chung **`TF-IDF (1, 2)-gram 10.000 chiều`** ([tfidf_vectorizer.pkl](../models/tfidf_vectorizer.pkl)) từ TV2 và 3 mô hình ML truyền thống từ TV3 $\rightarrow$ Thiết kế, tinh chỉnh và huấn luyện **`MLP (TF-IDF)` (`TN4_mlp`)** $\rightarrow$ Kiểm định thống kê Bootstrap 95% CI, phân tích lỗi đa chiều trên cả 4 mô hình (`TN1`–`TN4`) $\rightarrow$ Hoàn thiện pipeline đầu cuối ([pipeline.py](../src/pipeline.py)) và ứng dụng Streamlit ([streamlit_app.py](../app/streamlit_app.py)).
+- **Trạng thái:** **Hoàn thành đầy đủ trên `20.805` truyện (`35` nhãn chuẩn, `test = 3.117` mẫu).**
 
 ---
 
-## 1. Các công việc đã hoàn thành
+## 1. Thiết kế đầu vào dùng chung và kiến trúc `TFIDFMLPClassifier`
 
-### 1.1. Cơ sở định lượng chọn `max_len = 750` (p99.9) & Dynamic Padding ([04_deep_learning.ipynb](../notebooks/04_deep_learning.ipynb), [embedding.py](../src/features/embedding.py))
-- Để so sánh công bằng với BoW/TF-IDF (đọc 100% văn bản) mà vẫn giữ tốc độ CPU, `TEXTCNN_MAX_LEN = 750` trong [src/config.py](../src/config.py) được chọn theo phân vị **`p99.9`** trên cột `tokens` (`20.852` truyện):
+Toàn bộ hệ thống phân loại — gồm 3 mô hình Machine Learning truyền thống ở TV3 và mô hình Deep Learning ở TV4 — vận hành trên **cùng một không gian đặc trưng `TF-IDF (1, 2)-gram` (`10.000` chiều, `sublinear_tf=True`)** do TV2 tạo từ tập `train` (`14.603` mẫu). Cách thiết kế này loại bỏ hoàn toàn sai khác do phương pháp biểu diễn văn bản, cho phép đánh giá công bằng năng lực mô hình hóa phi tuyến của mạng nơ-ron đa tầng (Multi-Layer Perceptron) so với các bộ phân loại tuyến tính và xác suất trên cùng ma trận đặc trưng thưa.
 
-| Tập | Số mẫu | `p50` | `p90` | `p95` | `p99` | `p99.5` | `p99.9` | `max` | Phủ truyện `<= 750` | Token giữ lại `<= 750` |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `train` | 14.613 | 81 | 203 | 269 | 432 | 494 | 690 | 1.967 | 99.92% | 99.74% |
-| `val` | 3.125 | 84 | 204 | 279 | 413 | 476 | 647 | 1.158 | 99.94% | 99.86% |
-| `test` | 3.114 | 82 | 209 | 266 | 405 | 487 | 845 | 1.151 | 99.84% | 99.75% |
-| **Toàn tập** | **20.852** | **82** | **204** | **270** | **424** | **494** | **700** | **1.967** | **99.91%** | **99.76%** |
+- **Cài đặt kiến trúc ([mlp.py](../src/models/mlp.py)):** Lớp `TFIDFMLPClassifier` nhận đầu vào `10.000` chiều và đi qua chuỗi biến đổi chuẩn hóa:
+  - `Input Dropout` (`in_drop`) trực tiếp trên vector TF-IDF nhằm chống học vẹt từ khóa cục bộ.
+  - Hai tầng ẩn kết nối đầy đủ `Linear -> BatchNorm1d -> GELU -> Dropout` với kích thước `(512, 256)` (hoặc cấu hình gọn `(256, 128)` trong tập thử nghiệm).
+  - Tầng đầu ra tuyến tính sinh `35` logit độc lập tương ứng `35` thể loại.
+- **Chiến lược huấn luyện xử lý mất cân bằng nhãn:** Áp dụng hàm mất mát `BCEWithLogitsLoss` kết hợp trọng số dương làm mượt căn bậc hai (`pos_weight = clip(sqrt(N_neg / N_pos), max=3.5)`) qua `compute_pos_weights()`, bộ tối ưu AdamW cùng bộ lập lịch `OneCycleLR` (tối đa `15 epochs`, `batch_size = 256`) và Early Stopping (`patience = 5`) giám sát `val Macro PR-AUC`.
+- **Nạp dữ liệu thưa hiệu quả:** Hàm `make_sparse_dataloader()` giữ ma trận CSR dưới dạng thưa cho đến khi cắt từng mini-batch, chuyển sang tensor dày ngay trong vòng lặp huấn luyện để tiết kiệm RAM và đạt tốc độ thực thi ổn định trên CPU.
 
-- **Đường cong độ phủ, tỷ lệ `<PAD>` và bão hòa thông tin (`LogReg TF-IDF` trên `val`):**
+---
 
-| Ngưỡng cắt | Truyện giữ trọn | Số truyện bị cắt | Token giữ lại | `<PAD>` cố định | `<PAD>` Dynamic Padding | `LogReg val Macro-F1` | `LogReg val Micro-F1` |
+## 2. Tinh chỉnh cấu hình và tối ưu ngưỡng `MLP (TF-IDF)` ([04_deep_learning.ipynb](../notebooks/04_deep_learning.ipynb))
+
+Quá trình khảo sát 4 tổ hợp kiến trúc, điều chuẩn và trọng số mất cân bằng trên tập `val` (`3.085` mẫu), sắp xếp theo tiêu chí độc lập ngưỡng **`val Macro PR-AUC`**:
+
+| Cấu hình thử nghiệm | Epoch chạy | Thời gian (s) | `val Macro PR-AUC` | `val Macro-F1 (0.5)` | `val Macro-F1 (tuned)` | `val Micro-F1` | `val Samples-F1` |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `100` | 62.68% | 7.782 | 71.13% | 25.08% | 3.83% | 0.3940 | 0.5358 |
-| `150` | 81.72% | 3.811 | 83.69% | 41.23% | 5.14% | 0.3973 | 0.5407 |
-| `250` | 93.84% | 1.284 | 94.12% | 60.35% | 7.88% | 0.4068 | 0.5431 |
-| `300` | 96.47% | 737 | 96.40% | 66.15% | 8.73% | 0.4108 | 0.5443 |
-| `400` | 98.73% | 264 | 98.52% | 74.06% | 12.29% | 0.4114 | 0.5448 |
-| `500` | 99.55% | 94 | 99.29% | 79.08% | 15.97% | **0.4117** | **0.5452** |
-| **`750` (Chọn)** | **99.91%** | **18** | **99.76%** | 85.99% | **23.80%** | 0.4116 | 0.5451 |
-| `FULL` | 100.00% | 0 | 100.00% | 94.65% | 39.72% | 0.4115 | 0.5451 |
+| **`MLP(512, 256), drop=0.5, in_drop=0.3, lr=1e-3, wd=1e-2, pw=sqrt(3.5)`** | **15** | **148.15** | **0.3540** | **0.3509** | **0.4122** | 0.5319 | 0.5157 |
+| `MLP(512, 256), drop=0.4, in_drop=0.2, lr=2e-3, wd=1e-3, pw=sqrt(3.5)` | 10 | 99.55 | 0.3495 | 0.3506 | 0.3984 | 0.5329 | 0.5170 |
+| `MLP(256, 128), drop=0.4, in_drop=0.2, lr=2e-3, wd=1e-3, pw=sqrt(3.5)` | 15 | 115.34 | 0.3451 | 0.3369 | 0.3972 | **0.5391** | **0.5243** |
+| `MLP(512, 256), drop=0.4, in_drop=0.2, lr=2e-3, wd=1e-3, pw=None` | 15 | 149.48 | 0.3411 | 0.2811 | 0.3956 | 0.5325 | 0.5185 |
 
-- Mốc `750` bảo toàn **`99.91%`** truyện (chỉ cắt `18` ngoại lệ siêu dài), giữ `0.00%` bị cắt với `bach_hop`, `0.02%` với `sung`, `0.05%` với `dam_my`, `0.21%` với `lich_su`, `0.81%` với `quan_su`, đồng thời `LengthBucketBatchSampler` + Dynamic Padding giảm tỷ lệ `<PAD>` trên `train` từ **`86.01%`** xuống còn **`23.80%`**.
+- **Cơ chế điều chuẩn quyết định hiệu năng:** Tăng đồng thời `input_dropout = 0.3`, `dropout = 0.5` và `weight_decay = 1e-2` kết hợp `pos_weight = sqrt(3.5)` giúp mô hình `MLP(512, 256)` tránh hiện tượng quá khớp sớm trên `10.000` chiều TF-IDF thưa, đạt đỉnh **`val Macro PR-AUC = 0.3540`** ở epoch 15 (`val_loss` đạt đáy `0.3460` tại epoch 4 trước khi hội tụ ổn định). Ngược lại, bỏ `pos_weight` (`pw=None`) làm `val Macro-F1` ở ngưỡng mặc định `0.5` tụt mạnh xuống `0.2811`.
+- **Tối ưu ngưỡng phân loại:** Sau khi chọn checkpoint theo `val Macro PR-AUC`, bộ ngưỡng 35 nhãn được tối ưu trên đúng lưới **`THRESHOLD_GRID` (`0.05..0.85`, 81 điểm)** dùng chung với TV3 (`tune_per_label_thresholds`). Trên tập `val`, tối ưu ngưỡng đưa `Macro-F1` từ `0.3509` lên **`0.4122`**, `Micro-F1` từ `0.5319` lên **`0.5460`**, `Samples-F1` từ `0.5157` lên **`0.5310`** (số nhãn dự đoán trung bình điều chỉnh từ `2.90` lên `4.50`; `Hamming Loss` từ `0.0815` lên `0.0998`). Trọng số và bộ ngưỡng được lưu tại [mlp.pt](../models/mlp.pt) và [dl_thresholds.json](../models/dl_thresholds.json).
 
-### 1.2. Huấn luyện Deep Learning ([04_deep_learning.ipynb](../notebooks/04_deep_learning.ipynb))
-- Nạp tập chia `14.613 / 3.125 / 3.114`; từ điển **`20.002` token** (`min_freq=2`), khởi tạo `PPMI-SVD Embedding` (`20.002 × 128`, tạo trong `3.33s`) qua [src/features/embedding.py](../src/features/embedding.py).
-- **`TN5_textcnn` (`TextCNNClassifier` trong [src/models/textcnn.py](../src/models/textcnn.py)):** Multi-scale 1D CNN (`kernel_sizes=(2, 3, 4)`, `num_filters=64`, `BatchNorm1d`, `GELU`, Global Max + Masked Mean Pooling, `spatial_dropout=0.15`, `dropout=0.35`, `sqrt pos_weight` max `3.5`, `OneCycleLR`). Huấn luyện `294.54s` (`10 epochs`, đỉnh `val Macro-F1 = 0.3315` ở epoch 9; sau tối ưu ngưỡng 71 điểm trên `val` đạt `Macro-F1 = 0.3795`, `Micro-F1 = 0.5067`). Trên `test`: **`Accuracy = 0.0218`**, **`Macro-F1 = 0.3503`**, **`Micro-F1 = 0.4968`**, **`Hamming Loss = 0.1255`** (`infer = 5803.76 ms`). Lưu tại [models/textcnn.pt](../models/textcnn.pt) và [models/dl_thresholds.json](../models/dl_thresholds.json).
+---
 
-### 1.3. Đối chiếu toàn bộ 5 thí nghiệm trên tập Test (`3.114` mẫu — `35` nhãn)
+## 3. Đối chiếu toàn hệ thống trên tập Test (`3.117` mẫu — `35` nhãn)
 
-| Experiment ID | Mô hình | Biểu diễn đặc trưng | Subset Accuracy | Macro-F1 | Micro-F1 | Hamming Loss |
-|---|---|---|---:|---:|---:|---:|
-| `TN1_nb_bow` | Multinomial NB (BoW) | BoW (1-2 gram) | 0.0193 | 0.3501 | 0.4889 | 0.1186 |
-| `TN2_multinomial_nb` | Multinomial NB (TF-IDF) | TF-IDF (1-2 gram) | 0.0286 | 0.3347 | 0.5376 | **0.0947** |
-| `TN3_linear_svm` | Linear SVM (TF-IDF) | TF-IDF (1-2 gram) | 0.0260 | 0.3868 | 0.5276 | 0.1041 |
-| `TN4_logistic_regression` | **Logistic Regression (TF-IDF)** | TF-IDF (1-2 gram) | **0.0302** | **0.3944** | **0.5413** | 0.1008 |
-| `TN5_textcnn` | TextCNN (Word Embedding) | PPMI-SVD Emb + Multi-scale CNN (`max_len=750`) | 0.0218 | 0.3503 | 0.4968 | 0.1255 |
+| Experiment ID | Mô hình | Biểu diễn đặc trưng | `Macro-F1` | `Micro-F1` | `Samples-F1` | `Macro PR-AUC` | Subset Accuracy | `Hamming Loss` |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| `TN0_naive_baseline` | Naive Prior Baseline | Label Prior | 0.0202 | 0.2631 | 0.2481 | 0.0902 | 0.0000 | **0.0875** |
+| `TN1_multinomial_nb` | Multinomial NB (TF-IDF) | TF-IDF (1–2 gram) | 0.3659 | 0.5163 | 0.4942 | 0.3402 | 0.0167 | 0.1117 |
+| `TN2_linear_svm` | **Linear SVM (TF-IDF)** | TF-IDF (1–2 gram) | **0.4132** | **0.5503** | **0.5288** | **0.3963** | 0.0231 | 0.0973 |
+| `TN3_logistic_regression` | Logistic Regression (TF-IDF) | TF-IDF (1–2 gram) | 0.4034 | 0.5348 | 0.5130 | 0.3806 | 0.0231 | 0.1016 |
+| `TN4_mlp` | MLP (TF-IDF) | TF-IDF (1–2 gram) | 0.3815 | 0.5308 | 0.5163 | 0.3573 | **0.0327** | 0.1025 |
 
-- Trên `TextCNN (Word Embedding)`, nhóm nhãn dẫn đầu gồm `ngon_tinh` (`0.8251` — cao nhất toàn hệ thống), `co_dai` (`0.8013`), `dam_my` (`0.7798`), `hien_dai` (`0.6483`), `tien_hiep` (`0.5867`), `xuyen_khong` (`0.5079`), `nu_cuong` (`0.4994`), `huyen_huyen` (`0.4806`), `sung` (`0.4780`), `kiem_hiep` (`0.4593`), `trong_sinh` (`0.4326`), `vong_du` (`0.4299`), `trinh_tham` (`0.4110`).
+- Trên tập Test (`3.117` mẫu), **`TN4_mlp`** đạt **`Macro-F1 = 0.3815`**, **`Micro-F1 = 0.5308`**, **`Samples-F1 = 0.5163`**, **`Macro PR-AUC = 0.3573`** (`batch_infer = 610.77 ms`, `e2e_single = 67.71 ms`). Mô hình Deep Learning vượt `Multinomial NB (TF-IDF)` trên cả 4 độ đo chính, vượt `Logistic Regression` ở `Samples-F1` (`0.5163` so với `0.5130`) và đạt **`Subset Accuracy = 0.0327`** — mức khớp chính xác trọn bộ nhãn cao nhất toàn hệ thống nhờ khả năng học tương tác đồng xuất hiện giữa các thể loại tại tầng ẩn.
+- Các thể loại đạt F1 cao nhất trên `MLP (TF-IDF)` gồm `co_dai` (`0.8342`), `ngon_tinh` (`0.8045`), `dam_my` (`0.7818`), `hien_dai` (`0.6461`), `tien_hiep` (`0.5634`), `xuyen_khong` (`0.4975`), `sung` (`0.4936`), `nu_cuong` (`0.4922`), `trong_sinh` (`0.4685`), `trinh_tham` (`0.4593`) và `vong_du` (`0.4528`).
+- Trong bài toán `35` nhãn trên không gian `10.000` chiều TF-IDF thưa với `14.603` văn án huấn luyện, hai mô hình tuyến tính lề/xác suất (`Linear SVM = 0.4132`, `Logistic Regression = 0.4034`) giữ lợi thế ở các thể loại ít mẫu nhờ ánh xạ trực tiếp trọng số đặc trưng đơn lẻ, trong khi `MLP (512, 256)` thể hiện tốt nhất ở khả năng dự đoán đúng tổ hợp nhãn đồng thời trên từng truyện.
 - Biểu đồ đã xuất: [dl_learning_curves.png](../outputs/figures/dl_learning_curves.png), [all_models_comparison.png](../outputs/figures/all_models_comparison.png), [dl_f1_per_label.png](../outputs/figures/dl_f1_per_label.png).
 
-### 1.4. Đối chiếu Bootstrap 95% CI, Phân tích theo lát cắt & Độ nhạy ngưỡng ([04_deep_learning.ipynb](../notebooks/04_deep_learning.ipynb))
-- **Bootstrap 95% CI (`1.000` lần trên `3.114` mẫu `test`):** `Logistic Regression` đạt `Macro-F1 = 0.3944 [0.3786, 0.4067]` (`Micro-F1 = 0.5413 [0.5337, 0.5495]`), `Linear SVM` đạt `0.3868 [0.3699, 0.4009]`, `TextCNN` đạt `0.3503 [0.3376, 0.3644]` (`Micro-F1 = 0.4968 [0.4895, 0.5045]`). Hiệu số `LogReg - TextCNN` có 95% CI **`[+0.0267, +0.0611]`** (dương hoàn toàn ở mức 95%), còn `LogReg - SVM` đạt **`[-0.0012, +0.0162]`**.
-- **Slice-based Error Analysis ([error_analysis_by_slice.csv](../outputs/tables/error_analysis_by_slice.csv)):**
-  - Nhóm độ dài `>250` từ (`n=749`) đạt hiệu năng cao nhất trên cả 3 mô hình (`LogReg Micro-F1 = 0.5934 / Macro-F1 = 0.4217`, `SVM = 0.5837 / 0.4135`, `TextCNN = 0.5183 / 0.3605`), vượt xa nhóm `<100` từ (`n=723`, `LogReg = 0.4843 / 0.3561`).
-  - Nhóm `Có header Thể loại` (`n=779`) cao hơn `Không có header` (`n=2.335`) ở `LogReg` (`Micro-F1 = 0.5626` vs `0.5343`); truyện `>=4 nhãn` (`n=1.141`) đạt `Micro-F1` cao nhất (`LogReg = 0.6032`, `TextCNN = 0.5746`).
-- **Phân loại lỗi thừa/thiếu & Độ nhạy ngưỡng `TextCNN`:** Số nhãn TB thực tế trên `test` là `3.17`, dự đoán TB `4.53` (`LogReg`), `4.54` (`SVM`), `5.56` (`TextCNN`). Khảo sát độ nhạy ngưỡng trên nhãn `trong_sinh` của `TextCNN`: ngưỡng `0.45` đạt đỉnh `val_f1 = 0.4305` (`test_f1 = 0.4350`, `Precision = 0.4009`, `Recall = 0.4754`), mốc `0.50` đạt `test_f1 = 0.4530` (`Precision = 0.4732`, `Recall = 0.4344`), tăng lên `0.60` làm `test_f1` giảm còn `0.4303`.
-- **Biểu đồ đã xuất:** [error_analysis_slices.png](../outputs/figures/error_analysis_slices.png).
+---
 
-### 1.5. Ứng dụng Demo Streamlit ([app/streamlit_app.py](../app/streamlit_app.py))
-- Cập nhật đồng bộ theo bộ **`20.852` truyện đa nguồn (`35` nhãn)**: đọc động chỉ số mô hình từ [experiments.csv](../outputs/tables/experiments.csv), mặc định `"Tự nhập văn bản mới"`, hiển thị **toàn bộ thể loại đạt ngưỡng xác suất** (không giới hạn Top-K) cùng biểu đồ cột xác suất và bảng chi tiết 35 nhãn; Tab 2 hiển thị thống kê theo nguồn, WordCloud 35 nhãn và đủ 10 biểu đồ (không chứa `dl_max_len_analysis.png`).
-- **Unit tests ([tests/test_models.py](../tests/test_models.py)):** **4/4 PASS** (tổng toàn dự án **25/25 PASS**).
+## 4. Kiểm định độ tin cậy thống kê và phân tích lỗi đa chiều
+
+### 4.1. Kiểm định Bootstrap 95% CI (`1.000` lần trên `3.117` mẫu Test)
+
+| Mô hình | `Macro-F1` (95% CI) | `Micro-F1` (95% CI) | `Samples-F1` (95% CI) | `Macro PR-AUC` |
+|---|---|---|---|---:|
+| **Linear SVM (TF-IDF)** | **0.4132** `[0.3976, 0.4279]` | **0.5503** `[0.5425, 0.5578]` | **0.5288** `[0.5200, 0.5371]` | **0.3963** |
+| **Logistic Regression (TF-IDF)** | 0.4034 `[0.3850, 0.4190]` | 0.5348 `[0.5267, 0.5423]` | 0.5130 `[0.5042, 0.5213]` | 0.3806 |
+| **MLP (TF-IDF)** | 0.3815 `[0.3655, 0.3947]` | 0.5308 `[0.5226, 0.5392]` | 0.5163 `[0.5078, 0.5249]` | 0.3573 |
+| **Multinomial NB (TF-IDF)** | 0.3659 `[0.3503, 0.3789]` | 0.5163 `[0.5088, 0.5241]` | 0.4942 `[0.4861, 0.5023]` | 0.3402 |
+
+- Kiểm định hiệu số `Macro-F1` theo cặp với khoảng tin cậy 95%: `Linear SVM - MLP` đạt **`[+0.0196, +0.0447]`**, `Logistic Regression - MLP` đạt **`[+0.0069, +0.0365]`** và `MLP - Multinomial NB` đạt **`[+0.0034, +0.0287]`** (cả ba đều dương hoàn toàn), khẳng định thứ hạng phân tách có ý nghĩa thống kê rõ ràng trên `TF-IDF`: `Linear SVM ~ Logistic Regression > MLP > Multinomial NB` (trong đó `Linear SVM - Logistic Regression` có 95% CI `[-0.0020, +0.0227]`).
+
+### 4.2. Phân tích hiệu năng theo phân khúc dữ liệu ([error_analysis_by_slice.csv](../outputs/tables/error_analysis_by_slice.csv), [error_analysis_slices.png](../outputs/figures/error_analysis_slices.png))
+- **Theo độ dài văn án:** Nhóm `>250 từ` (`n=808`, `avg_words=433.9`) đạt điểm số cao nhất ở cả 4 mô hình (`Linear SVM Micro-F1 = 0.5991 / Macro-F1 = 0.4519`, `LogReg = 0.5889 / 0.4264`, `MLP = 0.5845 / 0.4242`, `MNB = 0.5546 / 0.3891`), cao hơn rõ rệt so với nhóm văn án ngắn `<100 từ` (`n=666`, `avg_words=71.0`, `SVM Micro-F1 = 0.4921`, `MLP Micro-F1 = 0.4642`).
+- **Theo cấu trúc văn án gốc:** Dù tiền xử lý đã loại sạch khối header `"Thể loại:"`, nhóm từng có header (`n=807`) vẫn đạt `Micro-F1` cao hơn nhóm không có header (`n=2.310`) trên cả 4 mô hình (`SVM = 0.5749` so với `0.5417`, `LogReg = 0.5678` so với `0.5235`, `MLP = 0.5414` so với `0.5271`) do nhóm này có độ dài cốt truyện trung bình lớn hơn (`avg_words = 282.6` so với `189.7` từ).
+- **Theo số nhãn thực tế và nguồn thu thập:** Nhóm truyện `>=4 nhãn` (`n=1.141`, `avg_labels=4.87`) đạt `Micro-F1` cao nhất toàn cục (`SVM = 0.6133`, `LogReg = 0.6018`, `MLP = 0.6002`, `MNB = 0.5982`). Ở nhóm nguồn bổ sung (`truyenfull.live n=70`, `metruyenchu.com.vn n=5`, `webnovel.vn n=4`), điểm số thấp hơn `webtruyen.vn` (`n=3.038`) do các mẫu này tập trung vào các thể loại hiếm và văn phong đặc thù theo nguồn.
+
+### 4.3. Phân loại lỗi thừa thiếu nhãn và độ nhạy ngưỡng `MLP (TF-IDF)`
+- Với số nhãn trung bình thực tế trên Test là **`3.16`**, cả 4 mô hình có số nhãn dự đoán trung bình tương đương nhau (`Linear SVM = 4.41`, `Logistic Regression = 4.49`, `MLP = 4.49`, `Multinomial NB = 4.93`). Ở `MLP (TF-IDF)`, tỷ lệ khớp chính xác trọn bộ nhãn (`Exact Match`) đạt **`102 (3.3%)`** (cao hơn mức `72 (2.3%)` của `Linear SVM` và `Logistic Regression`), lỗi chỉ thừa nhãn (`FP_only`) là **`984 (31.6%)`**, lỗi chỉ thiếu nhãn (`FN_only`) là **`243 (7.8%)`**, vừa thừa vừa thiếu (`Both`) là **`1.493 (47.9%)`** và không trùng nhãn nào (`Zero_overlap`) là **`295 (9.5%)`**.
+- Khảo sát độ nhạy ngưỡng trên nhãn `trong_sinh` của `MLP (TF-IDF)`: ngưỡng **`0.40`** đạt đỉnh đồng thời trên cả `val` (`0.4701`) lẫn `test` (`0.4747`, `Precision = 0.4334`, `Recall = 0.5246`), cho thấy ngưỡng tối ưu tổng quát hóa ổn định giữa hai tập dữ liệu.
 
 ---
 
-## 2. Việc còn lại trước khi thuyết trình
-1. Chạy `.\.venv\Scripts\streamlit.exe run app/streamlit_app.py` trên máy để demo trực tiếp và quay video dự phòng lưu vào [reports/demo_backup.mp4](../reports/demo_backup.mp4).
-2. Xuất lại [reports/bao_cao.pdf](../reports/bao_cao.pdf) và [reports/slides.pdf](../reports/slides.pdf) từ nội dung cập nhật trong `bao_cao_ket_qua/`.
+## 5. Pipeline đầu cuối, Ứng dụng Demo Streamlit và Kiểm thử
+
+- **Pipeline tổng hợp ([src/pipeline.py](../src/pipeline.py)):** Kết nối toàn bộ quy trình từ đọc dữ liệu sạch của TV2, vector hóa `TF-IDF (10.000)` dùng chung, huấn luyện 3 mô hình ML truyền thống cùng `MLP (TF-IDF)`, tối ưu ngưỡng thống nhất và xuất toàn bộ trọng số, ngưỡng và biểu đồ vào `models/` và `outputs/`.
+- **Ứng dụng web Streamlit ([app/streamlit_app.py](../app/streamlit_app.py)), cấu hình giao diện ([.streamlit/config.toml](../.streamlit/config.toml)) và trích xuất URL ([src/crawl/url_fetcher.py](../src/crawl/url_fetcher.py)):**
+  - Giao diện hai tab chính tách biệt (`Phân loại truyện` và `Phân tích & Đánh giá`), thiết kế gọn theo phong cách sản phẩm đọc truyện tiếng Việt.
+  - **Tab `Phân loại truyện`:** Hỗ trợ **hai cách nhập liệu** gồm nhập/dán trực tiếp đoạn giới thiệu (hoặc chọn mẫu gợi ý, mặc định `"Tự nhập văn bản mới"`) và **dán đường dẫn truyện (URL)** qua `fetch_story_from_url()` (tái sử dụng các bộ tách HTML của [crawler.py](../src/crawl/crawler.py) kèm fallback `JSON-LD` / `og:description`, kiểm tra an toàn URL qua `validate_story_url()` và xử lý lỗi mạng/chặn bot thân thiện). Cho phép chọn 1 trong **4 mô hình** (`Linear SVM`, `Logistic Regression`, `MLP`, `Multinomial Naive Bayes`), tùy chỉnh ngưỡng tối ưu 35 lớp hoặc ngưỡng cố định; hiển thị thẻ từng thể loại đạt ngưỡng kèm **Top-5 từ khóa TF-IDF đóng góp dương nhiều nhất** (`explain_story_keywords()`: trung bình `coef_` ở `Linear SVM`, `coef_` ở `Logistic Regression`, log-odds ở `Multinomial Naive Bayes`, Input × Gradient qua `torch.autograd.grad` ở `MLP`), biểu đồ xác suất tương tác (`Top 10` / `Đủ 35`) có vạch ngưỡng áp dụng và mục **đối chiếu thẻ thể loại gốc trên trang web** khi lấy văn án từ URL.
+  - **Tab `Phân tích & Đánh giá`:** Tóm tắt KPI tổng quan và 3 chế độ xem theo lựa chọn (`Hiệu năng mô hình`, `Phân tích lỗi & Từ khóa`, `Dữ liệu & Thể loại`) nạp động từ [experiments.csv](../outputs/tables/experiments.csv), [stories.csv](../data/processed/stories.csv), các bảng CSV và biểu đồ trong `outputs/figures/`.
+- **Kiểm thử ([tests/test_models.py](../tests/test_models.py)):** **5/5 PASS** (tổng toàn dự án **34/34 PASS**, bao gồm thêm 3 unit test offline cho `url_fetcher.py` trong [tests/test_crawler_and_merge.py](../tests/test_crawler_and_merge.py) và kiểm thử giao diện tương tác `streamlit.testing.v1.AppTest` trên các luồng nhập tay, dán URL và chuyển đổi mô hình).
+
+## 6. Việc còn lại trước khi thuyết trình
+1. Chạy `.\.venv\Scripts\streamlit.exe run app/streamlit_app.py` trên máy để kiểm tra trực tiếp và quay video dự phòng lưu vào [reports/demo_backup.mp4](../reports/demo_backup.mp4).
+2. Xuất [reports/bao_cao.pdf](../reports/bao_cao.pdf) và [reports/slides.pdf](../reports/slides.pdf) từ bộ báo cáo kết quả trong `bao_cao_ket_qua/`.
