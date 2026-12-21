@@ -177,7 +177,6 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
     x_eval_tfidf = x_test_tfidf if use_test else x_val_tfidf
 
     valid_exp_ids = [
-        "TN0_naive_baseline",
         "TN1_multinomial_nb",
         "TN2_linear_svm",
         "TN3_logistic_regression",
@@ -188,24 +187,6 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
         if "experiment_id" in exp_existing.columns:
             exp_existing = exp_existing[exp_existing["experiment_id"].isin(valid_exp_ids)]
             exp_existing.to_csv(EXPERIMENTS_CSV, index=False, encoding="utf-8")
-
-    train_label_freq = y_train.mean(axis=0).astype(np.float32)
-    naive_eval_probs = np.tile(train_label_freq, (len(eval_y), 1))
-    naive_eval_preds = apply_thresholds(naive_eval_probs, thresholds=0.5, ensure_non_empty=True)
-    naive_metrics = evaluate_model(
-        eval_y,
-        naive_eval_preds,
-        label_names=GENRE_LABELS,
-        y_prob=naive_eval_probs,
-    )
-    results_df = save_experiment_result(
-        experiment_id="TN0_naive_baseline",
-        model_name="Naive Prior Baseline",
-        feature_type="Label Prior",
-        metrics=naive_metrics,
-        notes=f"{eval_split_name.capitalize()} set ({len(eval_y)} mẫu) | Most frequent label prior",
-        output_path=EXPERIMENTS_CSV,
-    )
 
     ml_configs = [
         (

@@ -2,7 +2,7 @@
 
 DATA_SOURCES: dict[str, dict[str, str]] = {
     "webtruyen": {
-        "name": "WebTruyen (webtruyen.vn -> wetruyen.com)",
+        "name": "WeTruyen (wetruyen.com)",
         "description": "Kho truyện chữ gốc với 42 chuyên mục thể loại đầy đủ",
         "url": "https://wetruyen.com/",
     },

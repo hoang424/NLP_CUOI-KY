@@ -1,4 +1,4 @@
-"""Công cụ crawl dữ liệu truyện từ webnovel.vn, webtruyen.vn, truyenfull.live và metruyenchu.com.vn."""
+"""Công cụ crawl dữ liệu truyện từ webnovel.vn, wetruyen.com, truyenfull.live và metruyenchu.com.vn."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ WEBNOVEL_SITEMAP_URL = "https://webnovel.vn/sitemap/stories/sitemap_story_0.xml.
 WEBNOVEL_ALL_URL_TEMPLATE = "https://webnovel.vn/all/{page}/"
 DISALLOWED_PREFIXES = ("/pub/", "/app/", "/blog/")
 
-# Đích chuyển hướng chính thức của webtruyen.vn và dtruyen.com
+# Tên miền chính thức: https://wetruyen.com
 WEBTRUYEN_BASE = "https://wetruyen.com"
 WEBTRUYEN_CATEGORIES: list[tuple[str, str]] = [
     ("truyen-tien-hiep", "Tiên Hiệp"),
@@ -542,7 +542,7 @@ def crawl_all_webnovel(
 
 
 # =====================================================================
-# 2. WEBTRUYEN (WEBTRUYEN.VN -> WETRUYEN.COM)
+# 2. WETRUYEN (WETRUYEN.COM)
 # =====================================================================
 
 
@@ -668,7 +668,7 @@ def parse_webtruyen_story_html(
         "chapters": "",
         "rating": str(rating_els[0]).strip() if rating_els else "",
         "url": url,
-        "source": "webtruyen.vn",
+        "source": "wetruyen.com",
         "crawl_date": date.today().isoformat(),
         "category_crawled": category_crawled,
     }
@@ -687,7 +687,7 @@ def crawl_webtruyen(
     session = build_session(pool_maxsize=max_workers + 2)
     cat_list = list(categories) if categories is not None else discover_webtruyen_categories(session=session)
     print(
-        f"[webtruyen.vn] Bắt đầu cào {len(cat_list)} chuyên mục thể loại (max_pages_per_cat={max_pages_per_cat}).",
+        f"[wetruyen.com] Bắt đầu cào {len(cat_list)} chuyên mục thể loại (max_pages_per_cat={max_pages_per_cat}).",
         flush=True,
     )
 
@@ -742,7 +742,7 @@ def crawl_webtruyen(
                         story_cache[u] = item.get("rec")
         if records_by_url or story_cache:
             print(
-                f"[webtruyen.vn] Resume: đã nạp {len(records_by_url)} truyện duy nhất từ {len(done_categories)} thể loại, "
+                f"[wetruyen.com] Resume: đã nạp {len(records_by_url)} truyện duy nhất từ {len(done_categories)} thể loại, "
                 f"cache {len(story_cache)} truyện.",
                 flush=True,
             )
@@ -880,7 +880,7 @@ def crawl_webtruyen(
     if cache_path.exists():
         cache_path.unlink()
 
-    print(f"[webtruyen.vn] Hoàn tất: {len(df)} bản ghi duy nhất -> {output_csv}", flush=True)
+    print(f"[wetruyen.com] Hoàn tất: {len(df)} bản ghi duy nhất -> {output_csv}", flush=True)
     return df
 
 
@@ -1357,7 +1357,7 @@ def crawl_all_sources(
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
-        description="Crawl dữ liệu truyện từ webnovel.vn, webtruyen.vn, truyenfull.live và metruyenchu.com.vn"
+        description="Crawl dữ liệu truyện từ webnovel.vn, wetruyen.com, truyenfull.live và metruyenchu.com.vn"
     )
     parser.add_argument(
         "--sources",

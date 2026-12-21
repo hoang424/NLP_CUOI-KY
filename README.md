@@ -1,11 +1,11 @@
 # Đồ án NLP Cuối kỳ (Đề 11): Phân loại thể loại văn học / truyện tiếng Việt
 
-Dự án xây dựng pipeline xử lý ngôn ngữ tự nhiên (NLP) hoàn chỉnh để phân loại **đa nhãn (multi-label)** thể loại cho phần giới thiệu/tóm tắt truyện tiếng Việt trên bộ **35 nhãn chuẩn (`20.815` truyện)** thu thập từ 4 nguồn (`webtruyen.vn`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`), phục vụ môn học Xử lý Ngôn ngữ Tự nhiên.
+Dự án xây dựng pipeline xử lý ngôn ngữ tự nhiên (NLP) hoàn chỉnh để phân loại **đa nhãn (multi-label)** thể loại cho phần giới thiệu/tóm tắt truyện tiếng Việt trên bộ **35 nhãn chuẩn (`20.815` truyện)** thu thập từ 4 nguồn (`wetruyen.com`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`), phục vụ môn học Xử lý Ngôn ngữ Tự nhiên.
 
 ## Tổng quan Pipeline (6 giai đoạn)
 
 1. **Giai đoạn 1 – Thu thập đa nguồn (`src/crawl/` — TV1):**
-   - Thu thập toàn bộ 42 chuyên mục thể loại trên **`webtruyen.vn`** (`18.739` bản ghi URL duy nhất $\rightarrow$ `18.617` truyện duy nhất nội bộ) làm nền tảng, đồng thời bổ sung 10 thể loại thiếu mẫu từ **`truyenfull.live`** (`2.121` bản ghi URL duy nhất), **`metruyenchu.com.vn`** (`420` truyện có văn án thật, gồm `145` `Dã Sử`) và **`webnovel.vn`** (`247` bản ghi). Tổng hợp **`21.527` bản ghi thô**.
+   - Thu thập toàn bộ 42 chuyên mục thể loại trên **`wetruyen.com`** (`18.739` bản ghi URL duy nhất $\rightarrow$ `18.617` truyện duy nhất nội bộ) làm nền tảng, đồng thời bổ sung 10 thể loại thiếu mẫu từ **`truyenfull.live`** (`2.121` bản ghi URL duy nhất), **`metruyenchu.com.vn`** (`420` truyện có văn án thật, gồm `145` `Dã Sử`) và **`webnovel.vn`** (`247` bản ghi). Tổng hợp **`21.527` bản ghi thô**.
 2. **Giai đoạn 2 – Khử trùng & Chuẩn hóa 35 nhãn (`src/crawl/merge_data.py`, `src/crawl/sources.py` — TV1):**
    - Khử trùng tên truyện và văn án liên nguồn (`21.527` $\rightarrow$ `20.926` truyện duy nhất), chuẩn hóa **42 thẻ gốc $\rightarrow$ 35 nhãn chuẩn (`GENRE_LABELS`)**: hợp nhất 3 cặp đồng trục ngữ nghĩa (`Đô Thị + Hiện Đại -> hien_dai`, `Xuyên Không + Xuyên Nhanh -> xuyen_khong`, `Lịch Sử + Dã Sử -> lich_su`), chuẩn hóa `Truyện Teen -> hoc_duong`, duy trì 32 nhãn riêng biệt theo định nghĩa thể loại (`di_nang`, `mat_the`, `khoa_huyen`, `di_gioi`, `tham_hiem`, `cung_dau`, `gia_dau`, `tong_tai`, `nu_phu`, `quan_su`, `quan_truong`, `doan_van`, `tieu_thuyet`, `khac`...) và loại bỏ 4 thẻ nguồn gốc quốc gia/địa lý (`Việt Nam`, `Light Novel`, `Đông Phương`, `Phương Tây`) cùng sách phi hư cấu. Xuất **`20.815` truyện hợp lệ** ra `data/processed/stories.csv`.
 3. **Giai đoạn 3 – Khám phá dữ liệu / EDA & Kiểm tra dữ liệu gốc (`notebooks/01_eda.ipynb` — TV1):**
@@ -15,7 +15,7 @@ Dự án xây dựng pipeline xử lý ngôn ngữ tự nhiên (NLP) hoàn chỉ
    - Lọc bỏ `10` mẫu `< MIN_CLEAN_TOKENS = 5` còn **`20.805` mẫu**, chia tập phân tầng đa nhãn **Train / Val / Test** (`14.603` / `3.085` / `3.117`, `IterativeStratification`, `RANDOM_STATE = 42`) **trước** khi fit vectorizer, lưu ra `data/processed/stories_clean.csv` và kiểm tra chất lượng đầu vào `tokens` theo 4 nguồn.
    - Trích xuất **TF-IDF (`10.000` chiều, 1–2 gram, `sublinear_tf=True`)** fit duy nhất trên tập Train (`models/tfidf_vectorizer.pkl`), làm không gian đặc trưng dùng chung cho cả 3 mô hình ML truyền thống và mô hình Deep Learning `MLP (TF-IDF)`.
 5. **Giai đoạn 5 – Huấn luyện, Đánh giá & Phân tích lỗi (`src/models/`, `src/evaluation/`, `notebooks/03`–`04`):**
-   - So sánh công bằng **4 mô hình chính (`TN1`–`TN4`)** trên cùng vector TF-IDF (`10.000` chiều) kèm mốc tham chiếu cận dưới `TN0_naive_baseline` (chọn siêu tham số & checkpoint theo `Macro PR-AUC`, tối ưu ngưỡng thống nhất `0.05–0.85` trên tập `val`):
+   - So sánh công bằng **4 mô hình (`TN1`–`TN4`, gồm 3 ML truyền thống và 1 Deep Learning)** trên cùng vector TF-IDF (`10.000` chiều) (chọn siêu tham số & checkpoint theo `Macro PR-AUC`, tối ưu ngưỡng thống nhất `0.05–0.85` trên tập `val`):
      1. `TN1_multinomial_nb`: **Multinomial Naive Bayes** + One-vs-Rest trên TF-IDF (`alpha=0.1`)
      2. `TN2_linear_svm`: **Linear SVM** (`LinearSVC` kèm hiệu chỉnh xác suất Platt `CalibratedClassifierCV(cv=3)`) + One-vs-Rest trên TF-IDF (`C=0.1`, `cw=None`)
      3. `TN3_logistic_regression`: **Logistic Regression** + One-vs-Rest trên TF-IDF (`C=5.0`, `cw=None`)
@@ -28,9 +28,8 @@ Dự án xây dựng pipeline xử lý ngôn ngữ tự nhiên (NLP) hoàn chỉ
 
 | Experiment ID | Mô hình | Biểu diễn đặc trưng | `Macro-F1` | `Micro-F1` | `Samples-F1` | `Macro PR-AUC` | Subset Accuracy | `Hamming Loss` |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| `TN0_naive_baseline` | Naive Prior Baseline | Label Prior | 0.0202 | 0.2631 | 0.2481 | 0.0902 | 0.0000 | **0.0875** |
 | `TN1_multinomial_nb` | Multinomial NB (TF-IDF) | TF-IDF (1–2 gram) | 0.3659 | 0.5163 | 0.4942 | 0.3402 | 0.0167 | 0.1117 |
-| `TN2_linear_svm` | **Linear SVM (TF-IDF)** | TF-IDF (1–2 gram) | **0.4132** | **0.5503** | **0.5288** | **0.3963** | 0.0231 | 0.0973 |
+| `TN2_linear_svm` | **Linear SVM (TF-IDF)** | TF-IDF (1–2 gram) | **0.4132** | **0.5503** | **0.5288** | **0.3963** | 0.0231 | **0.0973** |
 | `TN3_logistic_regression` | Logistic Regression (TF-IDF) | TF-IDF (1–2 gram) | 0.4034 | 0.5348 | 0.5130 | 0.3806 | 0.0231 | 0.1016 |
 | `TN4_mlp` | MLP (TF-IDF) | TF-IDF (1–2 gram) | 0.3815 | 0.5308 | 0.5163 | 0.3573 | **0.0327** | 0.1025 |
 
@@ -56,7 +55,7 @@ NLP_CUỐI KỲ/
 │   ├── features/                 # bow_tfidf.py
 │   ├── models/                   # ml_models.py, mlp.py
 │   ├── evaluation/               # metrics.py
-│   └── pipeline.py               # Chạy toàn bộ pipeline đầu cuối (TN0 -> TN4)
+│   └── pipeline.py               # Chạy toàn bộ pipeline đầu cuối (TN1 -> TN4)
 ├── notebooks/                    # 01_eda.ipynb -> 04_deep_learning.ipynb (đủ 4 notebook cho TV1 -> TV4)
 ├── bao_cao_ket_qua/              # Nhật ký kết quả từng thành viên (TV1 -> TV4)
 ├── models/                       # tfidf_vectorizer.pkl, *.pkl, mlp.pt, *_thresholds.json
@@ -95,7 +94,7 @@ Toàn bộ mô hình đã huấn luyện sẵn (`models/*.pkl`, `models/mlp.pt`,
 
 ### 3. Huấn luyện lại toàn bộ pipeline (Tùy chọn)
 
-Chỉ cần chạy bước này nếu bạn thay đổi dữ liệu hoặc muốn huấn luyện lại toàn bộ thí nghiệm (`TN0`–`TN4`):
+Chỉ cần chạy bước này nếu bạn thay đổi dữ liệu hoặc muốn huấn luyện lại toàn bộ thí nghiệm (`TN1`–`TN4`):
 
 ```powershell
 .\.venv\Scripts\python.exe -m src.pipeline

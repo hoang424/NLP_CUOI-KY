@@ -1,5 +1,4 @@
 experiment_id,model_name,feature_type,macro_f1,micro_f1,samples_f1,macro_ap,accuracy,hamming_loss,notes
-TN0_naive_baseline,Naive Prior Baseline,Label Prior,0.0202,0.2631,0.2481,0.0902,0.0,0.0875,Test set (3117 mẫu) | Most frequent label prior
 TN1_multinomial_nb,Multinomial NB (TF-IDF),TF-IDF (1-2 gram),0.3659,0.5163,0.4942,0.3402,0.0167,0.1117,Test set (3117 mẫu) | alpha=0.1 | tuned_thresholds
 TN2_linear_svm,Linear SVM (TF-IDF),TF-IDF (1-2 gram),0.4132,0.5503,0.5288,0.3963,0.0231,0.0973,"Test set (3117 mẫu) | C=0.1, cal=Platt(cv=3), cw=None | tuned_thresholds"
 TN3_logistic_regression,Logistic Regression (TF-IDF),TF-IDF (1-2 gram),0.4034,0.5348,0.513,0.3806,0.0231,0.1016,"Test set (3117 mẫu) | C=5.0, cw=None | tuned_thresholds"

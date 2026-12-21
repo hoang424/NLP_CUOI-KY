@@ -29,7 +29,6 @@ Trên bài toán `35` nhãn có độ mất cân bằng cao (mật độ nhãn d
 
 | Experiment ID | Mô hình (mặc định) | `train Macro-F1` (`0.5`) | `val Macro-F1` (`0.5`) | `val Micro-F1` (`0.5`) | `val Samples-F1` (`0.5`) | `val Macro PR-AUC` | `val Hamming` (`0.5`) |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `TN0_naive_baseline` | Naive Prior Baseline | — | 0.0203 | 0.2636 | 0.2505 | 0.0912 | 0.0882 |
 | `TN1_multinomial_nb` | Multinomial NB (`alpha=1.0`) | 0.1615 | 0.1187 | 0.4293 | 0.4188 | 0.2647 | 0.0752 |
 | `TN2_linear_svm` | Linear SVM (`C=1.0, Platt cv=3`) | 0.5543 | 0.2082 | 0.4547 | 0.4577 | 0.3696 | 0.0711 |
 | `TN3_logistic_regression` | Logistic Regression (`C=1.0`) | 0.2459 | 0.1751 | 0.4712 | 0.4663 | **0.3737** | **0.0703** |
@@ -52,12 +51,11 @@ Trên bài toán `35` nhãn có độ mất cân bằng cao (mật độ nhãn d
 
 | Experiment ID | Mô hình | Đặc trưng | `Macro-F1` | `Micro-F1` | `Samples-F1` | `Macro PR-AUC` | Subset Accuracy | `Hamming Loss` | Batch Test / E2E 1 mẫu |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
-| `TN0_naive_baseline` | Naive Prior Baseline | Label Prior | 0.0202 | 0.2631 | 0.2481 | 0.0902 | 0.0000 | **0.0875** | — |
 | `TN1_multinomial_nb` | Multinomial NB (TF-IDF) | TF-IDF (`1–2` gram) | 0.3659 | 0.5163 | 0.4942 | 0.3402 | 0.0167 | 0.1117 | 142.48 ms / 75.71 ms |
-| `TN2_linear_svm` | **Linear SVM (TF-IDF)** | TF-IDF (`1–2` gram) | **0.4132** | **0.5503** | **0.5288** | **0.3963** | **0.0231** | 0.0973 | 247.58 ms / 122.76 ms |
+| `TN2_linear_svm` | **Linear SVM (TF-IDF)** | TF-IDF (`1–2` gram) | **0.4132** | **0.5503** | **0.5288** | **0.3963** | **0.0231** | **0.0973** | 247.58 ms / 122.76 ms |
 | `TN3_logistic_regression` | Logistic Regression (TF-IDF) | TF-IDF (`1–2` gram) | 0.4034 | 0.5348 | 0.5130 | 0.3806 | **0.0231** | 0.1016 | **32.15 ms** / **45.46 ms** |
 
-> **Nhận xét về thang đo đánh giá:** Do `91.26%` ô nhãn trong ma trận đích mang giá trị `0`, `Naive Prior Baseline` đạt `Hamming Loss = 0.0875` (thấp nhất toàn bảng) đơn thuần nhờ chỉ gán `1.00` nhãn phổ biến nhất cho mỗi truyện, trong khi `Macro-F1` chỉ đạt `0.0202`. Tương tự, `Subset Accuracy` đòi hỏi khớp đồng thời cả `35` nhãn cùng lúc nên dao động quanh `1.67%–2.31%`. Do đó, **`Macro-F1`**, **`Micro-F1`**, **`Samples-F1`** và **`Macro PR-AUC`** đóng vai trò bộ thước đo trọng tâm đánh giá chất lượng phân loại đa nhãn.
+> **Nhận xét về thang đo đánh giá:** Do `91.26%` ô nhãn trong ma trận đích mang giá trị `0` (mật độ nhãn dương chỉ `8.74%`), một bộ dự đoán rỗng gán toàn bộ bằng `0` (không bắt được thể loại nào, `F1 = 0`) vẫn nghiễm nhiên đạt `Hamming Loss = 0.0874` thấp hơn các mô hình học máy (`0.0973–0.1117`). Tương tự, `Subset Accuracy` đòi hỏi khớp đồng thời cả `35` nhãn cùng lúc nên dao động quanh `1.67%–2.31%`. Do đó, **`Macro-F1`**, **`Micro-F1`**, **`Samples-F1`** và **`Macro PR-AUC`** đóng vai trò bộ thước đo trọng tâm đánh giá chất lượng phân loại đa nhãn.
 
 ### 3.2. Hiệu năng chi tiết 35 thể loại của mô hình ML tốt nhất (`Linear SVM TF-IDF`)
 
@@ -111,7 +109,7 @@ Trên bài toán `35` nhãn có độ mất cân bằng cao (mật độ nhãn d
 
 ## 4. Tổng kết mảng việc và kiểm thử
 
-- **`Linear SVM (TF-IDF, C=0.1, Platt cv=3)`** đạt kết quả dẫn đầu nhóm ML trên toàn bộ các chỉ số trọng tâm (**`Macro-F1 = 0.4132`**, **`Micro-F1 = 0.5503`**, **`Samples-F1 = 0.5288`**, **`Macro PR-AUC = 0.3963`**), cao hơn `20` lần so với mốc tham chiếu `Naive Prior Baseline` (`Macro-F1 = 0.0202`).
+- **`Linear SVM (TF-IDF, C=0.1, Platt cv=3)`** đạt kết quả dẫn đầu nhóm ML trên toàn bộ các chỉ số trọng tâm (**`Macro-F1 = 0.4132`**, **`Micro-F1 = 0.5503`**, **`Samples-F1 = 0.5288`**, **`Macro PR-AUC = 0.3963`**) và đạt `Hamming Loss` thấp nhất nhóm (`0.0973`).
 - **`Logistic Regression (TF-IDF, C=5.0)`** đạt **`Macro-F1 = 0.4034`**, **`Micro-F1 = 0.5348`**, **`Macro PR-AUC = 0.3806`** với thời gian suy luận nhanh nhất (`32.15 ms` toàn tập Test; `45.46 ms` đầu–cuối cho một văn án).
 - **`Multinomial NB (TF-IDF, alpha=0.1)`** đạt **`Macro-F1 = 0.3659`**, **`Micro-F1 = 0.5163`**, **`Macro PR-AUC = 0.3402`**, hoàn thiện bộ 3 mô hình baseline ML bàn giao cho TV4 cùng 3 tệp mô hình `.pkl`, [ml_thresholds.json](../models/ml_thresholds.json) và [experiments.csv](../outputs/tables/experiments.csv).
 - **Unit tests ([tests/test_metrics.py](../tests/test_metrics.py)):** **4/4 PASS**.

@@ -17,7 +17,7 @@
 - **Loại bài toán:** phân loại **đa nhãn (multi-label)**. Một truyện có thể thuộc nhiều thể loại cùng lúc.
 - **Input:** phần giới thiệu/tóm tắt của một truyện tiếng Việt (`summary`).
 - **Output:** tập các thể loại chuẩn của truyện, ví dụ `{tien_hiep, huyen_huyen, xuyen_khong}`; biểu diễn bằng vector nhị phân độ dài **35** (`GENRE_LABELS`).
-- **Nhãn:** xây dựng từ 42 thẻ thể loại trên `webtruyen.vn` kết hợp mở rộng 10 nhãn thiếu mẫu từ `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`, khử trùng và chuẩn hóa thành **35 nhãn chuẩn** (`20.815` truyện hợp lệ, mỗi nhãn có ít nhất `71` mẫu `quan_truong`).
+- **Nhãn:** xây dựng từ 42 thẻ thể loại trên `wetruyen.com` kết hợp mở rộng 10 nhãn thiếu mẫu từ `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`, khử trùng và chuẩn hóa thành **35 nhãn chuẩn** (`20.815` truyện hợp lệ, mỗi nhãn có ít nhất `71` mẫu `quan_truong`).
 - **Lưu ý rò rỉ nhãn:** cắt cụm metadata `"Thể loại: ... Văn án:"` ở đầu văn bản và xóa các từ khóa chuyên biệt trong `LEAKAGE_KEYWORDS` ở bước tiền xử lý.
 
 ---
@@ -49,7 +49,7 @@ NLP_CUỐI KỲ/
 │   ├── features/                 # bow_tfidf.py
 │   ├── models/                   # ml_models.py, mlp.py
 │   ├── evaluation/               # metrics.py
-│   └── pipeline.py               # Chạy toàn bộ: data -> features -> TN0..TN4 -> kết quả
+│   └── pipeline.py               # Chạy toàn bộ: data -> features -> TN1..TN4 -> kết quả
 │
 ├── notebooks/
 │   ├── 01_eda.ipynb
@@ -99,7 +99,7 @@ Tổng hợp từ 4 nguồn (mỗi nguồn lưu bản ghi duy nhất theo URL): 
 | `summary` | str | Phần giới thiệu/tóm tắt truyện, **là input chính của mô hình** |
 | `genres_raw` | str | Các thẻ thể loại gốc trên web, ngăn cách bằng `\|` |
 | `url` | str | Đường dẫn trang truyện |
-| `source` | str | Tên website nguồn (`webtruyen.vn`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`) |
+| `source` | str | Tên website nguồn (`wetruyen.com`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`) |
 | `crawl_date` | date | Ngày crawl |
 
 ### Dữ liệu đã xử lý (`data/processed/stories.csv`)
@@ -136,7 +136,7 @@ Gồm các cột của `stories.csv`, thêm:
 ## Các bước thực hiện chi tiết
 
 ### Bước 1. Thu thập đa nguồn và chuẩn hóa 35 nhãn (TV1)
-- **Nguồn chính:** `webtruyen.vn` (`18.739` bản ghi URL duy nhất $\rightarrow$ `18.617` truyện duy nhất nội bộ).
+- **Nguồn chính:** `wetruyen.com` (`18.739` bản ghi URL duy nhất $\rightarrow$ `18.617` truyện duy nhất nội bộ).
 - **Nguồn bổ sung nhãn thiếu:** `truyenfull.live` (`2.121` bản ghi từ 10 nhãn thiếu), `metruyenchu.com.vn` (`420` truyện có văn án thật), `webnovel.vn` (`247` bản ghi). Tổng hợp `21.527` bản ghi thô $\rightarrow$ `20.926` duy nhất.
 - Gộp `42` thẻ gốc $\rightarrow$ **`35` nhãn chuẩn**, loại `111` bản ghi không còn nhãn hợp lệ và chốt **`20.815` mẫu** vào `data/processed/stories.csv`.
 
@@ -151,7 +151,7 @@ Gồm các cột của `stories.csv`, thêm:
 - Fit duy nhất `TfidfVectorizer` (`10.000` chiều, `1–2` gram, `sublinear_tf=True`) **chỉ trên tập `train` (`14.603`)**, lưu ra `models/tfidf_vectorizer.pkl` dùng chung cho cả nhóm ML và Deep Learning `MLP`.
 
 ### Bước 5. Huấn luyện mô hình và tối ưu ngưỡng (`notebooks/03`, `04` — TV3, TV4)
-- Huấn luyện `TN0_naive_baseline` (`Label Prior`), `TN1_multinomial_nb` (`alpha=0.1`), `TN2_linear_svm` (`C=0.1, cal=Platt cv=3, cw=None`), `TN3_logistic_regression` (`C=5.0, cw=None`), `TN4_mlp` (`MLP(512, 256), drop=0.5, in_drop=0.3, lr=1e-3, wd=1e-2, pw=sqrt(3.5)` trên TF-IDF).
+- Huấn luyện `TN1_multinomial_nb` (`alpha=0.1`), `TN2_linear_svm` (`C=0.1, cal=Platt cv=3, cw=None`), `TN3_logistic_regression` (`C=5.0, cw=None`), `TN4_mlp` (`MLP(512, 256), drop=0.5, in_drop=0.3, lr=1e-3, wd=1e-2, pw=sqrt(3.5)` trên TF-IDF).
 - Chọn siêu tham số và checkpoint theo `Macro PR-AUC` trên `val`, tối ưu ngưỡng riêng `35` nhãn (`0.05..0.85`, `81` điểm) trên `val`.
 
 ### Bước 6. Đánh giá mô hình và phân tích lỗi (`notebooks/03`, `04` — TV3, TV4)

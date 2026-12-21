@@ -76,7 +76,7 @@ Cột `tokens` là đầu vào trực tiếp đi vào `TfidfVectorizer` dùng ch
 
 ### 3.2. Bảng tỷ lệ `%` tình trạng trên `tokens` theo từng nguồn (`20.805` mẫu)
 
-| Tình trạng kiểm tra trong `tokens` | `webtruyen.vn` | `truyenfull.live` | `metruyenchu.com.vn` | `webnovel.vn` | **TOÀN TẬP** |
+| Tình trạng kiểm tra trong `tokens` | `wetruyen.com` | `truyenfull.live` | `metruyenchu.com.vn` | `webnovel.vn` | **TOÀN TẬP** |
 |---|---:|---:|---:|---:|---:|
 | Còn chữ số | 28.91% (5.364) | 38.97% (661) | 46.65% (195) | 27.41% (37) | **30.07% (6.257)** |
 | Còn token 1 ký tự (`a-z`, `đ`, có giữ đại từ `y`) | 25.35% (4.704) | 13.68% (232) | 21.53% (90) | 5.19% (7) | **24.19% (5.033)** |
@@ -118,7 +118,7 @@ df["tok_english_heavy"] = s_tok.apply(lambda t: len(re.findall(r"\b(?:the|and|ri
 df["tok_residual_leak"] = s_tok.apply(lambda t: bool(leak_re.search(t.replace("_", " "))))
 df["tok_lt5"] = df["tok_len"] < MIN_CLEAN_TOKENS
 
-for src in ["webtruyen.vn", "truyenfull.live", "metruyenchu.com.vn", "webnovel.vn"]:
+for src in ["wetruyen.com", "truyenfull.live", "metruyenchu.com.vn", "webnovel.vn"]:
     sub = df[df["source"] == src]
     print(f"{src:20s} | meta={sub['tok_metadata'].mean()*100:5.2f}% | cjk={sub['tok_cjk'].mean()*100:5.2f}% | rn={sub['tok_rn'].mean()*100:5.2f}% | en={sub['tok_english_heavy'].mean()*100:5.2f}% | lt5={int(sub['tok_lt5'].sum())}")
 ```

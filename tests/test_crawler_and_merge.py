@@ -123,7 +123,7 @@ class TestCrawlerAndMerge(unittest.TestCase):
         self.assertEqual(rec["genres_raw"], "Tiên Hiệp|Kiếm Hiệp|Huyền Huyễn")
         self.assertEqual(rec["status"], "Full")
         self.assertEqual(rec["rating"], "8.9")
-        self.assertEqual(rec["source"], "webtruyen.vn")
+        self.assertEqual(rec["source"], "wetruyen.com")
         self.assertEqual(rec["category_crawled"], "Tiên Hiệp")
 
     def test_parse_webtruyen_story_html_preserves_line_break_spaces(self) -> None:

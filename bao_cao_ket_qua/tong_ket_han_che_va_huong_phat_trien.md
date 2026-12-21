@@ -6,15 +6,14 @@ Tài liệu này tổng hợp kết quả toàn hệ thống phân loại đa nh
 
 ## 1. Tổng kết kết quả đạt được toàn hệ thống
 
-- **Dữ liệu đa nguồn và bộ nhãn chuẩn (`TV1`):** Tổng hợp **`21.527`** bản ghi thô từ 4 nguồn (`webtruyen.vn`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`), khử trùng liên nguồn còn `20.926` truyện và chuẩn hóa `42` thẻ gốc thành **`35` nhãn chuẩn**, xuất [stories.csv](../data/processed/stories.csv) gồm **`20.815` truyện hợp lệ** (`label cardinality = 3.0595`, `label density = 0.0874`).
+- **Dữ liệu đa nguồn và bộ nhãn chuẩn (`TV1`):** Tổng hợp **`21.527`** bản ghi thô từ 4 nguồn (`wetruyen.com`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`), khử trùng liên nguồn còn `20.926` truyện và chuẩn hóa `42` thẻ gốc thành **`35` nhãn chuẩn**, xuất [stories.csv](../data/processed/stories.csv) gồm **`20.815` truyện hợp lệ** (`label cardinality = 3.0595`, `label density = 0.0874`).
 - **Tiền xử lý chống rò rỉ nhãn và biểu diễn dùng chung (`TV2`):** Làm sạch Unicode `NFC`, tách dính hoa/thường và số–chữ, loại chữ Hán CJK (`856 -> 0`), footer bản quyền (`125 -> 0`), cắt khối header `"Thể loại:"` (`2.958 -> 0`) và xóa cụm từ rò rỉ nhãn `LEAKAGE_KEYWORDS` (`9.436 -> 2`); tách từ tiếng Việt bằng `underthesea` kết hợp `125` stopwords (giữ `12` đại từ nhân xưng) và lọc tối thiểu `5` token để thu được **`20.805` mẫu** chia phân tầng đa nhãn (`train = 14.603`, `val = 3.085`, `test = 3.117`) trong [stories_clean.csv](../data/processed/stories_clean.csv). Không gian đặc trưng **`TF-IDF (1, 2)-gram 10.000 chiều`** ([tfidf_vectorizer.pkl](../models/tfidf_vectorizer.pkl)) được fit duy nhất trên tập `train` và dùng chung cho toàn bộ các mô hình ML và Deep Learning.
 - **Đối chiếu 4 mô hình chính trên tập Test (`3.117` mẫu — [experiments.csv](../outputs/tables/experiments.csv)):**
 
 | Mã thí nghiệm | Mô hình (trên `TF-IDF 10.000`) | `Macro-F1` | `Micro-F1` | `Samples-F1` | `Macro PR-AUC` | `Subset Accuracy` | `Hamming Loss` |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `TN0_naive_baseline` | Naive Prior Baseline | 0.0202 | 0.2631 | 0.2481 | 0.0902 | 0.0000 | **0.0875** |
 | `TN1_multinomial_nb` | Multinomial NB | 0.3659 | 0.5163 | 0.4942 | 0.3402 | 0.0167 | 0.1117 |
-| `TN2_linear_svm` | **Linear SVM (Platt `cv=3`)** | **0.4132** | **0.5503** | **0.5288** | **0.3963** | 0.0231 | 0.0973 |
+| `TN2_linear_svm` | **Linear SVM (Platt `cv=3`)** | **0.4132** | **0.5503** | **0.5288** | **0.3963** | 0.0231 | **0.0973** |
 | `TN3_logistic_regression` | Logistic Regression | 0.4034 | 0.5348 | 0.5130 | 0.3806 | 0.0231 | 0.1016 |
 | `TN4_mlp` | MLP (`512 -> 256`) | 0.3815 | 0.5308 | 0.5163 | 0.3573 | **0.0327** | 0.1025 |
 
@@ -34,7 +33,7 @@ Tài liệu này tổng hợp kết quả toàn hệ thống phân loại đa nh
    - Trong bài toán đa nhãn mất cân bằng dùng `BCEWithLogitsLoss`, từ giữa quá trình huấn luyện mạng bắt đầu gia tăng độ tự tin (*overconfident*) trên các mẫu khó hoặc nhiễu nhãn nên hàm mất mát xác suất tuyệt đối tăng nhẹ (`0.3460 -> 0.3894`), nhưng thứ tự xếp hạng xác suất tương đối giữa truyện dương và truyện âm (`PR-AUC`) vẫn tiếp tục cải thiện đến epoch 15 (`0.3540`). Do quyết định nhị phân cuối cùng được hiệu chỉnh lại bằng bộ ngưỡng tối ưu riêng cho 35 lớp (`tune_per_label_thresholds`), chọn checkpoint theo **`val Macro PR-AUC`** độc lập ngưỡng là lựa chọn đúng về mặt thuật toán.
 4. **Cách hiểu đúng `Subset Accuracy` và `Hamming Loss` trong bài toán đa nhãn 35 lớp:**
    - Với `35` nhãn và trung bình `3.06` nhãn/truyện, dự đoán khớp đồng thời toàn bộ tập nhãn (`Subset Accuracy = 2.3%–3.3%`) là chỉ tiêu rất khắt khe vì chỉ sai 1 trong 35 nhãn đã tính là `0`.
-   - `Naive Prior Baseline` có `Hamming Loss = 0.0875` thấp hơn các mô hình thật (`0.0973–0.1117`) do mật độ nhãn dương toàn tập chỉ là **`8.74%`** (`91.26%` phần tử nhãn bằng `0`), nên chiến lược gần như không đoán nhãn dương tự nhiên đạt sai số từng ô thấp dù `Macro-F1` chỉ đạt `0.0202`. Vì vậy, bộ độ đo trọng tâm để so sánh mô hình là `Macro-F1`, `Micro-F1`, `Samples-F1` và `Macro PR-AUC`.
+   - Về `Hamming Loss`, do mật độ nhãn dương toàn tập chỉ là **`8.74%`** (`91.26%` phần tử nhãn bằng `0`), một bộ dự đoán rỗng gán toàn bộ bằng `0` (không bắt được thể loại nào, `F1 = 0`) vẫn tự nhiên đạt `Hamming Loss = 0.0874` thấp hơn các mô hình thật (`0.0973–0.1117`). Vì vậy, bộ độ đo trọng tâm để so sánh mô hình là `Macro-F1`, `Micro-F1`, `Samples-F1` và `Macro PR-AUC`.
 5. **Vai trò bổ trợ của hai mô hình khi phân tích lỗi và giải thích:**
    - Toàn bộ bảng phân tích lỗi theo lớp ([ml_f1_per_label.png](../outputs/figures/ml_f1_per_label.png)), lưới 35 ma trận nhầm lẫn ([ml_confusion_matrices.png](../outputs/figures/ml_confusion_matrices.png)), ma trận cặp nhãn nhầm ([error_confusion_pairs.png](../outputs/figures/error_confusion_pairs.png)) và 12 ca lỗi mẫu ([error_cases_sample.csv](../outputs/tables/error_cases_sample.csv)) đều thống nhất dùng mô hình ML tốt nhất **`Linear SVM (TF-IDF)`**.
    - Riêng biểu đồ trọng số từ khóa ([top_features_per_genre.png](../outputs/figures/top_features_per_genre.png)) sử dụng **`Logistic Regression`** vì `LinearSVC` được bọc qua `CalibratedClassifierCV(cv=3)` (3 fold hiệu chỉnh Platt không xuất một vector `coef_` đơn nhất để diễn giải trực tiếp).
@@ -46,7 +45,7 @@ Tài liệu này tổng hợp kết quả toàn hệ thống phân loại đa nh
 Các phân tích định lượng từ EDA, kiểm tra chất lượng đầu vào và đánh giá trên `3.117` mẫu Test chỉ ra 6 hạn chế cụ thể sau:
 
 1. **Mất cân bằng nhãn sâu và lệch nguồn thu thập dữ liệu:**
-   - Số lượng mẫu chênh lệch hơn `135` lần giữa nhãn phổ biến nhất (`ngon_tinh = 9.649`) và nhãn hiếm nhất (`quan_truong = 71`). Nguồn `webtruyen.vn` chiếm tới **`89.19%`** tập dữ liệu sạch, khiến hiệu năng trên các nguồn bổ sung có văn phong khác biệt (`truyenfull.live n=70`, `metruyenchu.com.vn n=5`, `webnovel.vn n=4`) thấp hơn rõ rệt trong [error_analysis_by_slice.csv](../outputs/tables/error_analysis_by_slice.csv).
+   - Số lượng mẫu chênh lệch hơn `135` lần giữa nhãn phổ biến nhất (`ngon_tinh = 9.649`) và nhãn hiếm nhất (`quan_truong = 71`). Nguồn `wetruyen.com` chiếm tới **`89.19%`** tập dữ liệu sạch, khiến hiệu năng trên các nguồn bổ sung có văn phong khác biệt (`truyenfull.live n=70`, `metruyenchu.com.vn n=5`, `webnovel.vn n=4`) thấp hơn rõ rệt trong [error_analysis_by_slice.csv](../outputs/tables/error_analysis_by_slice.csv).
 2. **Độ chồng lấn ngữ nghĩa cao và nhãn hình thức khó suy từ văn án:**
    - Trên `Linear SVM`, phần lớn cặp `False Positive` lớn nhất rơi vào các thẻ sắc thái thường đồng xuất hiện (`ngon_tinh -> nu_cuong = 475`, `ngon_tinh -> hai_huoc = 366`, `co_dai -> nu_cuong = 364`, `ngon_tinh -> nguoc = 337`, `ngon_tinh -> doan_van = 319`).
    - Một số nhãn mô tả **hình thức/độ dài tác phẩm** thay vì nội dung cốt truyện như `tieu_thuyet` (`F1 = 0.0840`, `n=116`) và `doan_van` (`F1 = 0.2234`, `n=165`), hoặc nhãn ít mẫu như `quan_truong` (`0.1818`, `n=11`), `gia_dau` (`0.2124`), `di_nang` (`0.2213`) rất khó tách biệt chỉ qua văn án giới thiệu. Ngoài ra, nhãn gốc trên web truyện đôi khi gắn thiếu dẫn tới trường hợp mô hình đoán hợp lý theo nội dung văn án nhưng vẫn bị tính là `False Positive`.

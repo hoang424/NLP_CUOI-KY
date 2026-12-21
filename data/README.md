@@ -1,6 +1,6 @@
 # Tài liệu Dữ liệu & Nhật ký Thao tác trên Thư mục `data/`
 
-Tài liệu này mô tả cấu trúc thư mục `data/`, nguồn thu thập đa trang (`webtruyen.vn`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`), bảng định nghĩa **42 thẻ gốc $\rightarrow$ 35 nhãn chuẩn** cùng cơ sở logic, và thống kê bộ dữ liệu **`20.815` truyện** cho đồ án **NLP Đề 11**.
+Tài liệu này mô tả cấu trúc thư mục `data/`, nguồn thu thập đa trang (`wetruyen.com`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`), bảng định nghĩa **42 thẻ gốc $\rightarrow$ 35 nhãn chuẩn** cùng cơ sở logic, và thống kê bộ dữ liệu **`20.815` truyện** cho đồ án **NLP Đề 11**.
 
 ---
 
@@ -10,7 +10,7 @@ Tài liệu này mô tả cấu trúc thư mục `data/`, nguồn thu thập đa
 data/
 ├── README.md                              # Tài liệu này
 ├── raw/                                   # Dữ liệu crawl thô từ 4 nguồn đang kích hoạt (ACTIVE_RAW_CSVS)
-│   ├── webtruyen_raw.csv                  # [ĐANG DÙNG - GỐC] 18.739 bản ghi duy nhất theo URL (42 thẻ × 2.269 trang) từ webtruyen.vn
+│   ├── webtruyen_raw.csv                  # [ĐANG DÙNG - GỐC] 18.739 bản ghi duy nhất theo URL (42 thẻ × 2.269 trang) từ wetruyen.com
 │   ├── truyenfull_raw.csv                 # [ĐANG DÙNG - BỔ SUNG] 2.121 bản ghi duy nhất theo URL (10 thể loại thiếu mẫu) từ truyenfull.live
 │   ├── metruyenchu_raw.csv                # [ĐANG DÙNG - BỔ SUNG] 420 truyện có văn án thật (145 Dã sử & nhãn hiếm) từ metruyenchu.com.vn
 │   └── webnovel_raw.csv                   # [ĐANG DÙNG - BỔ SUNG] 247 bản ghi từ webnovel.vn (CSV)
@@ -33,7 +33,7 @@ data/
 2. **Thu thập bổ sung 10 thể loại thiếu mẫu trên `truyenfull.live` (`crawl_truyenfull`):** Trang công khai hợp lệ theo `robots.txt`, dùng chung hệ thẻ đa nhãn và cung cấp định nghĩa chuyên mục (`div.cat-desc`). Thu được **`2.121` bản ghi duy nhất theo URL** (`2.116` truyện duy nhất sau lọc trùng tên/văn án) vào [truyenfull_raw.csv](raw/truyenfull_raw.csv).
 3. **Mở rộng `metruyenchu.com.vn` (`crawl_metruyenchu`):** Thu thập và lọc bỏ các trang chỉ chứa văn bản SEO mặc định, thu được **`420` truyện có văn án thật** (nổi bật với `145` truyện `Dã Sử` và các nhãn hiếm) trong [metruyenchu_raw.csv](raw/metruyenchu_raw.csv).
 4. **Kết hợp `webnovel.vn` ([webnovel_raw.csv](raw/webnovel_raw.csv)):** `247` bản ghi (`245` duy nhất); `NON_GENRE_TAGS` tự động lọc sách phi hư cấu (`Phát triển bản thân`, `Tâm linh`, `Kinh doanh`), giữ lại **`137` truyện mạng**.
-5. **Khử trùng và tạo `stories.csv`:** Từ `21.527` bản ghi thô $\rightarrow$ `deduplicate_stories()` thu được `20.926` truyện duy nhất $\rightarrow$ lọc nhãn hợp lệ thu được **`20.815` truyện** (`webtruyen.vn`: `18.566`, `truyenfull.live`: `1.696`, `metruyenchu.com.vn`: `418`, `webnovel.vn`: `135`) với **35 cột `label_*`** tại [stories.csv](processed/stories.csv) (`49` cột).
+5. **Khử trùng và tạo `stories.csv`:** Từ `21.527` bản ghi thô $\rightarrow$ `deduplicate_stories()` thu được `20.926` truyện duy nhất $\rightarrow$ lọc nhãn hợp lệ thu được **`20.815` truyện** (`wetruyen.com`: `18.566`, `truyenfull.live`: `1.696`, `metruyenchu.com.vn`: `418`, `webnovel.vn`: `135`) với **35 cột `label_*`** tại [stories.csv](processed/stories.csv) (`49` cột).
 
 ### 2.2. Bảng định nghĩa 42 thẻ gốc & Cơ sở logic giữ `35` nhãn chuẩn
 
@@ -43,7 +43,7 @@ data/
 - **Duy trì 32 nhãn riêng biệt** (gồm `Học đường / Truyện teen` (`hoc_duong`), `Dị Năng`, `Mạt Thế`, `Khoa Huyễn`, `Dị Giới`, `Thám Hiểm`, `Cung Đấu`, `Gia Đấu`, `Tổng tài`, `Nữ Phụ`, `Quân Sự`, `Quan Trường`, `Đoản Văn`, `Tiểu Thuyết`, `Khác`...).
 - **Loại bỏ 4 thẻ phân loại theo nguồn gốc quốc gia / khu vực địa lý (`NON_GENRE_TAGS`):** `Việt Nam` (`5`), `Light Novel` (`4`), `Đông Phương` (`55`), `Phương Tây` (`54`).
 
-| STT | Thẻ gốc (`genres_raw`) | Định nghĩa thể loại | Số truyện (`webtruyen.vn`) | Nhãn chuẩn (`35` nhãn) |
+| STT | Thẻ gốc (`genres_raw`) | Định nghĩa thể loại | Số truyện (`wetruyen.com`) | Nhãn chuẩn (`35` nhãn) |
 |---|---|---|---:|---|
 | 1 | `Ngôn Tình` | Truyện lãng mạn về tình yêu nam–nữ của nhân vật chính | 8.557 | `ngon_tinh` |
 | 2 | `Cổ Đại` | Truyện lấy bối cảnh xã hội thời cổ đại phong kiến | 5.788 | `co_dai` |

@@ -19,7 +19,7 @@ Tài liệu này quy định phạm vi công việc, hợp đồng dữ liệu �
 
 | Công việc | Đầu ra (file) |
 |---|---|
-| Cào 42 chuyên mục `webtruyen.vn` (`18.739` bản ghi URL duy nhất) và 3 nguồn bổ sung 10 nhãn thiếu (`truyenfull.live`: `2.121`, `metruyenchu.com.vn`: `420`, `webnovel.vn`: `247`) | `src/crawl/sources.py`, `src/crawl/crawler.py`, `data/raw/*.csv` |
+| Cào 42 chuyên mục `wetruyen.com` (`18.739` bản ghi URL duy nhất) và 3 nguồn bổ sung 10 nhãn thiếu (`truyenfull.live`: `2.121`, `metruyenchu.com.vn`: `420`, `webnovel.vn`: `247`) | `src/crawl/sources.py`, `src/crawl/crawler.py`, `data/raw/*.csv` |
 | Lập bảng định nghĩa 42 thẻ, khử trùng liên nguồn (`21.527 -> 20.926`), chuẩn hóa 42 $\rightarrow$ **35 nhãn** (`20.815` mẫu) | `src/crawl/merge_data.py`, `data/processed/stories.csv` |
 | Thực hiện EDA đa nhãn (`cardinality=3.0595`, ma trận `35×35`, độ dài `summary`) & Kiểm tra chất lượng dữ liệu gốc `%` theo 4 nguồn | `notebooks/01_eda.ipynb`, `outputs/figures/eda_overview.png` |
 | Kiểm thử đơn vị phần crawl 4 nguồn, tách HTML/URL an toàn, gộp URL duy nhất, khử trùng & chuẩn hóa 35 nhãn | `tests/test_crawler_and_merge.py` (`12` tests) |
@@ -67,7 +67,7 @@ Tài liệu này quy định phạm vi công việc, hợp đồng dữ liệu �
 | Công việc | Đầu ra (file) |
 |---|---|
 | Xây dựng 3 thuật toán ML đa nhãn dùng chung `TF-IDF` (`Multinomial NB`, `Linear SVM` hiệu chỉnh Platt, `Logistic Regression`) | `src/models/ml_models.py` |
-| Tinh chỉnh siêu tham số theo `Macro PR-AUC` & tối ưu ngưỡng thống nhất `0.05–0.85` trên tập `val` (`TN0`–`TN3`) | `notebooks/03_ml_baselines.ipynb`, `models/ml_thresholds.json` |
+| Tinh chỉnh siêu tham số theo `Macro PR-AUC` & tối ưu ngưỡng thống nhất `0.05–0.85` trên tập `val` (`TN1`–`TN3`) | `notebooks/03_ml_baselines.ipynb`, `models/ml_thresholds.json` |
 | Phân tích ma trận cặp nhãn `35×35`, trích xuất 12 mẫu lỗi & giải thích từ khóa `coef_` của `Logistic Regression` | `outputs/figures/error_confusion_pairs.png`, `outputs/tables/error_cases_sample.csv`, `outputs/figures/top_features_per_genre.png` |
 | Chuẩn hóa module tính độ đo đa nhãn (`Macro/Micro/Samples-F1`, `Macro PR-AUC`) & lưu bảng thí nghiệm | `src/evaluation/metrics.py`, `outputs/tables/experiments.csv` |
 | Viết unit test kiểm tra hàm đánh giá và ghi bảng thí nghiệm | `tests/test_metrics.py` (`4` tests) |
@@ -81,7 +81,7 @@ Tài liệu này quy định phạm vi công việc, hợp đồng dữ liệu �
 |---|---|
 | Cài đặt **`MLP (TF-IDF)` (`TFIDFMLPClassifier`)** (`Linear -> BatchNorm1d -> GELU -> Dropout`) | `src/models/mlp.py`, `notebooks/04_deep_learning.ipynb` |
 | Huấn luyện `TN4_mlp` trên TF-IDF dùng chung (`10.000` chiều), chọn checkpoint theo `Macro PR-AUC`, lưu trọng số & ngưỡng | `models/mlp.pt`, `models/dl_thresholds.json` |
-| Ghép pipeline chạy đầu cuối từ dữ liệu $\rightarrow$ feature $\rightarrow$ `TN0`–`TN4` $\rightarrow$ biểu đồ & CSV | `src/pipeline.py` |
+| Ghép pipeline chạy đầu cuối từ dữ liệu $\rightarrow$ feature $\rightarrow$ `TN1`–`TN4` $\rightarrow$ biểu đồ & CSV | `src/pipeline.py` |
 | Kiểm định Bootstrap 95% CI (4 mô hình), phân tích lát cắt dữ liệu, tỷ lệ lỗi thừa/thiếu & độ nhạy ngưỡng `MLP (TF-IDF)` | `notebooks/04_deep_learning.ipynb`, `outputs/tables/error_analysis_by_slice.csv`, `outputs/figures/error_analysis_slices.png` |
 | Viết unit test kiểm tra forward, nạp batch thưa, tối ưu ngưỡng và checkpoint `MLP` + ML | `tests/test_models.py` (`5` tests) |
 | Xây dựng ứng dụng demo Streamlit (nhập văn bản + dán URL, giải thích từ khóa) + quay video dự phòng | `app/streamlit_app.py`, `src/crawl/url_fetcher.py`, `.streamlit/config.toml`, `reports/demo_backup.mp4` |

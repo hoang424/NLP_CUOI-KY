@@ -39,9 +39,8 @@ Quá trình khảo sát 4 tổ hợp kiến trúc, điều chuẩn và trọng s
 
 | Experiment ID | Mô hình | Biểu diễn đặc trưng | `Macro-F1` | `Micro-F1` | `Samples-F1` | `Macro PR-AUC` | Subset Accuracy | `Hamming Loss` |
 |---|---|---|---:|---:|---:|---:|---:|---:|
-| `TN0_naive_baseline` | Naive Prior Baseline | Label Prior | 0.0202 | 0.2631 | 0.2481 | 0.0902 | 0.0000 | **0.0875** |
 | `TN1_multinomial_nb` | Multinomial NB (TF-IDF) | TF-IDF (1–2 gram) | 0.3659 | 0.5163 | 0.4942 | 0.3402 | 0.0167 | 0.1117 |
-| `TN2_linear_svm` | **Linear SVM (TF-IDF)** | TF-IDF (1–2 gram) | **0.4132** | **0.5503** | **0.5288** | **0.3963** | 0.0231 | 0.0973 |
+| `TN2_linear_svm` | **Linear SVM (TF-IDF)** | TF-IDF (1–2 gram) | **0.4132** | **0.5503** | **0.5288** | **0.3963** | 0.0231 | **0.0973** |
 | `TN3_logistic_regression` | Logistic Regression (TF-IDF) | TF-IDF (1–2 gram) | 0.4034 | 0.5348 | 0.5130 | 0.3806 | 0.0231 | 0.1016 |
 | `TN4_mlp` | MLP (TF-IDF) | TF-IDF (1–2 gram) | 0.3815 | 0.5308 | 0.5163 | 0.3573 | **0.0327** | 0.1025 |
 
@@ -68,7 +67,7 @@ Quá trình khảo sát 4 tổ hợp kiến trúc, điều chuẩn và trọng s
 ### 4.2. Phân tích hiệu năng theo phân khúc dữ liệu ([error_analysis_by_slice.csv](../outputs/tables/error_analysis_by_slice.csv), [error_analysis_slices.png](../outputs/figures/error_analysis_slices.png))
 - **Theo độ dài văn án:** Nhóm `>250 từ` (`n=808`, `avg_words=433.9`) đạt điểm số cao nhất ở cả 4 mô hình (`Linear SVM Micro-F1 = 0.5991 / Macro-F1 = 0.4519`, `LogReg = 0.5889 / 0.4264`, `MLP = 0.5845 / 0.4242`, `MNB = 0.5546 / 0.3891`), cao hơn rõ rệt so với nhóm văn án ngắn `<100 từ` (`n=666`, `avg_words=71.0`, `SVM Micro-F1 = 0.4921`, `MLP Micro-F1 = 0.4642`).
 - **Theo cấu trúc văn án gốc:** Dù tiền xử lý đã loại sạch khối header `"Thể loại:"`, nhóm từng có header (`n=807`) vẫn đạt `Micro-F1` cao hơn nhóm không có header (`n=2.310`) trên cả 4 mô hình (`SVM = 0.5749` so với `0.5417`, `LogReg = 0.5678` so với `0.5235`, `MLP = 0.5414` so với `0.5271`) do nhóm này có độ dài cốt truyện trung bình lớn hơn (`avg_words = 282.6` so với `189.7` từ).
-- **Theo số nhãn thực tế và nguồn thu thập:** Nhóm truyện `>=4 nhãn` (`n=1.141`, `avg_labels=4.87`) đạt `Micro-F1` cao nhất toàn cục (`SVM = 0.6133`, `LogReg = 0.6018`, `MLP = 0.6002`, `MNB = 0.5982`). Ở nhóm nguồn bổ sung (`truyenfull.live n=70`, `metruyenchu.com.vn n=5`, `webnovel.vn n=4`), điểm số thấp hơn `webtruyen.vn` (`n=3.038`) do các mẫu này tập trung vào các thể loại hiếm và văn phong đặc thù theo nguồn.
+- **Theo số nhãn thực tế và nguồn thu thập:** Nhóm truyện `>=4 nhãn` (`n=1.141`, `avg_labels=4.87`) đạt `Micro-F1` cao nhất toàn cục (`SVM = 0.6133`, `LogReg = 0.6018`, `MLP = 0.6002`, `MNB = 0.5982`). Ở nhóm nguồn bổ sung (`truyenfull.live n=70`, `metruyenchu.com.vn n=5`, `webnovel.vn n=4`), điểm số thấp hơn `wetruyen.com` (`n=3.038`) do các mẫu này tập trung vào các thể loại hiếm và văn phong đặc thù theo nguồn.
 
 ### 4.3. Phân loại lỗi thừa thiếu nhãn và độ nhạy ngưỡng `MLP (TF-IDF)`
 - Với số nhãn trung bình thực tế trên Test là **`3.16`**, cả 4 mô hình có số nhãn dự đoán trung bình tương đương nhau (`Linear SVM = 4.41`, `Logistic Regression = 4.49`, `MLP = 4.49`, `Multinomial NB = 4.93`). Ở `MLP (TF-IDF)`, tỷ lệ khớp chính xác trọn bộ nhãn (`Exact Match`) đạt **`102 (3.3%)`** (cao hơn mức `72 (2.3%)` của `Linear SVM` và `Logistic Regression`), lỗi chỉ thừa nhãn (`FP_only`) là **`984 (31.6%)`**, lỗi chỉ thiếu nhãn (`FN_only`) là **`243 (7.8%)`**, vừa thừa vừa thiếu (`Both`) là **`1.493 (47.9%)`** và không trùng nhãn nào (`Zero_overlap`) là **`295 (9.5%)`**.

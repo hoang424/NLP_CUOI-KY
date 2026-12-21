@@ -43,7 +43,7 @@ MIN_CLEAN_TOKENS: int = 5
 MIN_SAMPLES_PER_LABEL: int = 5
 DEFAULT_THRESHOLD: float = 0.5
 
-# Danh sách 35 nhãn thể loại chuẩn (từ 42 thẻ gốc webtruyen.vn, bỏ 4 thẻ nguồn gốc địa lý, giữ 3 cặp gộp hợp lý)
+# Danh sách 35 nhãn thể loại chuẩn (từ 42 thẻ gốc wetruyen.com, bỏ 4 thẻ nguồn gốc địa lý, giữ 3 cặp gộp hợp lý)
 GENRE_LABELS: list[str] = [
     "ngon_tinh",
     "dam_my",
