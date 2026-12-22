@@ -1,6 +1,6 @@
-# Báo cáo Kết quả Phần 1: Thu thập dữ liệu, Chuẩn hóa 35 nhãn & EDA — _TV1_
+# Báo cáo Kết quả Phần 1: Thu thập dữ liệu, Chuẩn hóa 35 nhãn & EDA — _TV1 - Văn Mỹ Tâm_
 
-- **Phụ trách:** Thành viên 1 (`feat/crawl-eda`)
+- **Phụ trách:** TV1 - Văn Mỹ Tâm (`31241024570`)
 - **Phạm vi mảng việc:** Thu thập đa nguồn (`src/crawl/*`) $\rightarrow$ Khử trùng & chuẩn hóa 35 nhãn (`data/processed/stories.csv`) $\rightarrow$ Phân tích khám phá đa nhãn (EDA) & Kiểm tra chất lượng dữ liệu gốc (`summary`) để bàn giao cho TV2.
 - **Trạng thái:** **Hoàn thành đầy đủ trên `21.527` bản ghi thô đa nguồn $\rightarrow$ `20.815` truyện hợp lệ (`35` nhãn chuẩn) trong [stories.csv](../data/processed/stories.csv) và [01_eda.ipynb](../notebooks/01_eda.ipynb).**
 

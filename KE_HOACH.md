@@ -81,7 +81,7 @@ NLP_CUỐI KỲ/
 - Cột nhãn đa nhãn lưu dạng chuỗi ngăn cách bằng `|` (ví dụ `tien_hiep|huyen_huyen`), kèm 35 cột one-hot `label_*`.
 - Cố định `RANDOM_STATE = 42` ở mọi nơi (đặt trong `src/config.py`).
 - Chia dữ liệu **train/val/test** (`14.603` / `3.085` / `3.117`) trên **`20.805` mẫu** (`>= MIN_CLEAN_TOKENS = 5`) **trước** khi fit vectorizer, tránh rò rỉ dữ liệu. Với đa nhãn dùng **iterative stratification** (`IterativeStratification`) để giữ phân bố nhãn; lưu kết quả chia vào cột `split`.
-- Mỗi thành viên làm trên branch riêng (`feat/crawl-eda`, `feat/preprocess-features`, `feat/ml-models`, `feat/dl-app`), merge vào `main` qua Pull Request.
+- Phân công công việc và quyền phụ trách từng tệp cho 4 thành viên (`TV1 - Văn Mỹ Tâm`, `TV2 - Nguyễn Thùy Dương`, `TV3 - Điểu Xuân Hoàng`, `TV4 - Mạch Hồng Hải`) được ghi rõ tại [PHAN_CONG.md](PHAN_CONG.md).
 
 ---
 

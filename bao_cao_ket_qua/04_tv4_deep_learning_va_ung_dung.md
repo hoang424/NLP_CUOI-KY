@@ -1,6 +1,6 @@
-# Báo cáo Kết quả Phần 4: Deep Learning MLP (TF-IDF), Đối chiếu hệ thống và Ứng dụng Demo — _TV4_
+# Báo cáo Kết quả Phần 4: Deep Learning MLP (TF-IDF), Đối chiếu hệ thống và Ứng dụng Demo — _TV4 - Mạch Hồng Hải_
 
-- **Phụ trách:** Thành viên 4 (`feat/dl-app`)
+- **Phụ trách:** TV4 - Mạch Hồng Hải (`31241025432`)
 - **Phạm vi mảng việc:** Tiếp nhận bộ dữ liệu sạch [stories_clean.csv](../data/processed/stories_clean.csv) (`20.805` mẫu; `train = 14.603`, `val = 3.085`, `test = 3.117`), ma trận đặc trưng chung **`TF-IDF (1, 2)-gram 10.000 chiều`** ([tfidf_vectorizer.pkl](../models/tfidf_vectorizer.pkl)) từ TV2 và 3 mô hình ML truyền thống từ TV3 $\rightarrow$ Thiết kế, tinh chỉnh và huấn luyện **`MLP (TF-IDF)` (`TN4_mlp`)** $\rightarrow$ Kiểm định thống kê Bootstrap 95% CI, phân tích lỗi đa chiều trên cả 4 mô hình (`TN1`–`TN4`) $\rightarrow$ Hoàn thiện pipeline đầu cuối ([pipeline.py](../src/pipeline.py)) và ứng dụng Streamlit ([streamlit_app.py](../app/streamlit_app.py)).
 - **Trạng thái:** **Hoàn thành đầy đủ trên `20.805` truyện (`35` nhãn chuẩn, `test = 3.117` mẫu).**
 

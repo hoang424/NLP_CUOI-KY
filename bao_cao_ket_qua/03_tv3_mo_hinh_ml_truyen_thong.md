@@ -1,6 +1,6 @@
-# Báo cáo Kết quả Phần 3: Mô hình Machine Learning truyền thống trên đặc trưng TF-IDF — _TV3_
+# Báo cáo Kết quả Phần 3: Mô hình Machine Learning truyền thống trên đặc trưng TF-IDF — _TV3 - Điểu Xuân Hoàng_
 
-- **Phụ trách:** Thành viên 3 (`feat/ml-models`)
+- **Phụ trách:** TV3 - Điểu Xuân Hoàng (`31231024606`)
 - **Phạm vi mảng việc:** Tiếp nhận bộ dữ liệu sạch [stories_clean.csv](../data/processed/stories_clean.csv) (`20.805` mẫu; `train = 14.603`, `val = 3.085`, `test = 3.117`) và bộ biến đổi **TF-IDF `(1, 2)`-gram `10.000` chiều** từ [tfidf_vectorizer.pkl](../models/tfidf_vectorizer.pkl) do TV2 bàn giao $\rightarrow$ Huấn luyện, hiệu chỉnh xác suất và tinh chỉnh 3 thuật toán ML truyền thống (`MultinomialNB`, `LinearSVC`, `LogisticRegression`) $\rightarrow$ Tối ưu ngưỡng quyết định theo từng nhãn, đánh giá trên tập Test độc lập, phân tích cặp nhãn nhầm lẫn và giải thích đặc trưng `coef_` bàn giao cho TV4.
 - **Trạng thái:** **Hoàn thành đầy đủ trên `20.805` truyện (`35` nhãn chuẩn, `test = 3.117` mẫu).**
 

@@ -110,8 +110,12 @@ Kết quả mô hình (`.pkl`, `mlp.pt`, `ml_thresholds.json`, `dl_thresholds.js
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 ```
 
-## Quy ước làm việc nhóm trên Git
+## Phân công thành viên
 
-- Mỗi thành viên làm việc trên nhánh riêng theo quy ước: `feat/crawl-eda`, `feat/preprocess-features`, `feat/ml-models`, `feat/dl-app`.
-- Tạo **Pull Request** vào nhánh `main`, không push trực tiếp lên `main`.
-- Cố định `RANDOM_STATE = 42` trong `src/config.py` và tuyệt đối không hardcode đường dẫn cá nhân.
+Chi tiết phạm vi công việc và tệp phụ trách của từng thành viên xem tại [PHAN_CONG.md](PHAN_CONG.md):
+
+- **TV1 - Văn Mỹ Tâm (`31241024570`):** Thu thập dữ liệu 4 nguồn, khử trùng, chuẩn hóa 35 nhãn & EDA (`src/crawl/sources.py`, `src/crawl/crawler.py`, `src/crawl/merge_data.py`, `notebooks/01_eda.ipynb`, `data/processed/stories.csv`).
+- **TV2 - Nguyễn Thùy Dương (`31241024100`):** Tiền xử lý tiếng Việt, chống rò rỉ nhãn, chia tập phân tầng & TF-IDF dùng chung (`src/preprocessing/`, `src/features/bow_tfidf.py`, `notebooks/02_preprocessing.ipynb`, `data/processed/stories_clean.csv`, `models/tfidf_vectorizer.pkl`).
+- **TV3 - Điểu Xuân Hoàng (`31231024606`):** 3 mô hình ML truyền thống, độ đo đánh giá & phân tích lỗi ML (`src/models/ml_models.py`, `src/evaluation/metrics.py`, `notebooks/03_ml_baselines.ipynb`, `outputs/tables/experiments.csv`).
+- **TV4 - Mạch Hồng Hải (`31241025432`):** Mô hình `MLP (TF-IDF)`, đối chiếu ML–DL, pipeline tổng & ứng dụng web Văn Lục (`src/models/mlp.py`, `src/pipeline.py`, `src/crawl/url_fetcher.py`, `app/streamlit_app.py`, `notebooks/04_deep_learning.ipynb`, `models/mlp.pt`).
+- Toàn bộ tham số dùng chung (`RANDOM_STATE = 42`, `GENRE_LABELS`, `TFIDF_PARAMS`) được cố định tại `src/config.py`.
