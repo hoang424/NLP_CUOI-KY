@@ -2,26 +2,28 @@
 
 Dự án xây dựng pipeline xử lý ngôn ngữ tự nhiên (NLP) hoàn chỉnh để phân loại **đa nhãn (multi-label)** thể loại cho phần giới thiệu/tóm tắt truyện tiếng Việt trên bộ **35 nhãn chuẩn (`20.815` truyện)** thu thập từ 4 nguồn (`wetruyen.com`, `truyenfull.live`, `metruyenchu.com.vn`, `webnovel.vn`), phục vụ môn học Xử lý Ngôn ngữ Tự nhiên.
 
-## Tổng quan Pipeline (6 giai đoạn)
+## Tổng quan Pipeline (7 giai đoạn)
 
-1. **Giai đoạn 1 – Thu thập đa nguồn (`src/crawl/` — TV1):**
+1. **Giai đoạn 1 – Thu thập đa nguồn, Khử trùng & Chuẩn hóa 35 nhãn (`src/crawl/` — TV1):**
    - Thu thập toàn bộ 42 chuyên mục thể loại trên **`wetruyen.com`** (`18.739` bản ghi URL duy nhất $\rightarrow$ `18.617` truyện duy nhất nội bộ) làm nền tảng, đồng thời bổ sung 10 thể loại thiếu mẫu từ **`truyenfull.live`** (`2.121` bản ghi URL duy nhất), **`metruyenchu.com.vn`** (`420` truyện có văn án thật, gồm `145` `Dã Sử`) và **`webnovel.vn`** (`247` bản ghi). Tổng hợp **`21.527` bản ghi thô**.
-2. **Giai đoạn 2 – Khử trùng & Chuẩn hóa 35 nhãn (`src/crawl/merge_data.py`, `src/crawl/sources.py` — TV1):**
    - Khử trùng tên truyện và văn án liên nguồn (`21.527` $\rightarrow$ `20.926` truyện duy nhất), chuẩn hóa **42 thẻ gốc $\rightarrow$ 35 nhãn chuẩn (`GENRE_LABELS`)**: hợp nhất 3 cặp đồng trục ngữ nghĩa (`Đô Thị + Hiện Đại -> hien_dai`, `Xuyên Không + Xuyên Nhanh -> xuyen_khong`, `Lịch Sử + Dã Sử -> lich_su`), chuẩn hóa `Truyện Teen -> hoc_duong`, duy trì 32 nhãn riêng biệt theo định nghĩa thể loại (`di_nang`, `mat_the`, `khoa_huyen`, `di_gioi`, `tham_hiem`, `cung_dau`, `gia_dau`, `tong_tai`, `nu_phu`, `quan_su`, `quan_truong`, `doan_van`, `tieu_thuyet`, `khac`...) và loại bỏ 4 thẻ nguồn gốc quốc gia/địa lý (`Việt Nam`, `Light Novel`, `Đông Phương`, `Phương Tây`) cùng sách phi hư cấu. Xuất **`20.815` truyện hợp lệ** ra `data/processed/stories.csv`.
-3. **Giai đoạn 3 – Khám phá dữ liệu / EDA & Kiểm tra dữ liệu gốc (`notebooks/01_eda.ipynb` — TV1):**
+2. **Giai đoạn 2 – Khám phá dữ liệu (EDA) & Kiểm tra dữ liệu gốc (`notebooks/01_eda.ipynb` — TV1):**
    - Thống kê phân bố 35 lớp (từ `71` đến `9.649` mẫu), `label cardinality = 3.0595`, `label density = 0.0874`, ma trận đồng xuất hiện `35×35`, biểu đồ `outputs/figures/eda_overview.png` và kiểm tra `%` chất lượng văn bản gốc (`summary`) theo 4 nguồn.
-4. **Giai đoạn 4 – Tiền xử lý tiếng Việt, Kiểm tra đầu vào & Vector hóa dùng chung (`src/preprocessing/`, `src/features/` — TV2):**
+3. **Giai đoạn 3 – Tiền xử lý tiếng Việt & Chống rò rỉ nhãn (`src/preprocessing/` — TV2):**
    - Tiếp nhận `stories.csv` từ TV1, chuẩn hóa Unicode (`NFC`) $\rightarrow$ xóa footer bản quyền (`COPYRIGHT_FOOTER_RE`), xóa chữ Hán CJK (`CJK_RE`), chuẩn hóa chuỗi thoát `rn` $\rightarrow$ tách từ dính ranh giới hoa/thường & `số -> hoa` (`split_case_boundaries`) $\rightarrow$ xóa HTML/URL/ký tự đặc biệt $\rightarrow$ lowercase $\rightarrow$ loại bỏ header/metadata & rò rỉ nhãn (`HEADER_GENRE_BLOCK_RE`, `METADATA_VALUE_RE`, `LEAKAGE_KEYWORDS`) $\rightarrow$ tách từ tiếng Việt (`underthesea`) & lọc `125` stopwords (`data/stopwords/vietnamese_stopwords.txt`, giữ `12` đại từ nhân xưng và lọc `17` token metadata).
-   - Lọc bỏ `10` mẫu `< MIN_CLEAN_TOKENS = 5` còn **`20.805` mẫu**, chia tập phân tầng đa nhãn **Train / Val / Test** (`14.603` / `3.085` / `3.117`, `IterativeStratification`, `RANDOM_STATE = 42`) **trước** khi fit vectorizer, lưu ra `data/processed/stories_clean.csv` và kiểm tra chất lượng đầu vào `tokens` theo 4 nguồn.
+   - Lọc bỏ `10` mẫu `< MIN_CLEAN_TOKENS = 5` còn **`20.805` mẫu** và kiểm tra chất lượng đầu vào `tokens` theo 4 nguồn.
+4. **Giai đoạn 4 – Chia tập phân tầng & Trích xuất TF-IDF dùng chung (`src/pipeline.py`, `src/features/` — TV2):**
+   - Chia tập phân tầng đa nhãn **Train / Val / Test** (`14.603` / `3.085` / `3.117`, `IterativeStratification`, `RANDOM_STATE = 42`) **trước** khi fit vectorizer, lưu ra `data/processed/stories_clean.csv`.
    - Trích xuất **TF-IDF (`10.000` chiều, 1–2 gram, `sublinear_tf=True`)** fit duy nhất trên tập Train (`models/tfidf_vectorizer.pkl`), làm không gian đặc trưng dùng chung cho cả 3 mô hình ML truyền thống và mô hình Deep Learning `MLP (TF-IDF)`.
-5. **Giai đoạn 5 – Huấn luyện, Đánh giá & Phân tích lỗi (`src/models/`, `src/evaluation/`, `notebooks/03`–`04`):**
+5. **Giai đoạn 5 – Huấn luyện mô hình & Tối ưu ngưỡng (`src/models/`, `notebooks/03`–`04` — TV3, TV4):**
    - So sánh công bằng **4 mô hình (`TN1`–`TN4`, gồm 3 ML truyền thống và 1 Deep Learning)** trên cùng vector TF-IDF (`10.000` chiều) (chọn siêu tham số & checkpoint theo `Macro PR-AUC`, tối ưu ngưỡng thống nhất `0.05–0.85` trên tập `val`):
      1. `TN1_multinomial_nb`: **Multinomial Naive Bayes** + One-vs-Rest trên TF-IDF (`alpha=0.1`)
      2. `TN2_linear_svm`: **Linear SVM** (`LinearSVC` kèm hiệu chỉnh xác suất Platt `CalibratedClassifierCV(cv=3)`) + One-vs-Rest trên TF-IDF (`C=0.1`, `cw=None`)
      3. `TN3_logistic_regression`: **Logistic Regression** + One-vs-Rest trên TF-IDF (`C=5.0`, `cw=None`)
      4. `TN4_mlp`: **MLP (`TFIDFMLPClassifier`)** — Mạng nơ-ron đa tầng trên TF-IDF (`hidden_dims=(512, 256)`, `Input Dropout=0.3`, `Linear -> BatchNorm1d -> GELU -> Dropout(0.5)`, `BCEWithLogitsLoss` với `sqrt pos_weight`)
-   - Phân tích cặp nhãn nhầm lẫn `35×35`, mẫu lỗi và top đặc trưng `coef_` trong `notebooks/03_ml_baselines.ipynb`; kiểm định độ tin cậy Bootstrap 95% CI, phân tích theo phân khúc dữ liệu và độ nhạy ngưỡng cho cả 4 mô hình trong `notebooks/04_deep_learning.ipynb`.
-6. **Giai đoạn 6 – Ứng dụng Demo (`app/streamlit_app.py`, `src/crawl/url_fetcher.py`):**
+6. **Giai đoạn 6 – Đánh giá mô hình, Kiểm định & Phân tích lỗi (`src/evaluation/`, `notebooks/03`–`04` — TV3, TV4):**
+   - Đánh giá một lần trên tập kiểm tra độc lập (`3.117` mẫu); phân tích cặp nhãn nhầm lẫn `35×35`, mẫu lỗi và top đặc trưng `coef_` trong `notebooks/03_ml_baselines.ipynb`; kiểm định độ tin cậy Bootstrap 95% CI, phân tích theo phân khúc dữ liệu và độ nhạy ngưỡng cho cả 4 mô hình trong `notebooks/04_deep_learning.ipynb`.
+7. **Giai đoạn 7 – Ứng dụng Demo (`app/streamlit_app.py`, `src/crawl/url_fetcher.py` — TV4):**
    - Giao diện Streamlit gồm 2 tab (`Phân loại truyện` và `Phân tích & Đánh giá`): hỗ trợ nhập đoạn giới thiệu hoặc dán URL truyện để tự trích văn án, chọn một trong **4 mô hình** (`Linear SVM`, `Logistic Regression`, `MLP`, `Multinomial Naive Bayes`), hiển thị các thể loại đạt ngưỡng kèm Top-5 từ khóa đóng góp, đối chiếu thẻ gốc (nếu lấy từ URL) và xem các biểu đồ đánh giá/EDA theo lựa chọn.
 
 ## Kết quả thực nghiệm trên tập Test (`3.117` mẫu, `35` nhãn)
