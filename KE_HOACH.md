@@ -61,7 +61,7 @@ NLP_CUỐI KỲ/
 ├── models/                       # Vectorizer (.pkl), ML models (.pkl), mlp.pt, *_thresholds.json
 │
 ├── outputs/
-│   ├── figures/                  # 10 biểu đồ: EDA, ML, DL learning curve, f1 per label, error slices, coef_
+│   ├── figures/                  # 6 biểu đồ: EDA, so sánh mô hình, DL learning curves, F1 35 nhãn, phân tích lỗi
 │   └── tables/                   # experiments.csv, error_analysis_by_slice.csv, error_cases_sample.csv
 │
 ├── app/

@@ -35,8 +35,8 @@ Tài liệu này tổng hợp kết quả toàn hệ thống phân loại đa nh
    - Với `35` nhãn và trung bình `3.06` nhãn/truyện, dự đoán khớp đồng thời toàn bộ tập nhãn (`Subset Accuracy = 2.3%–3.3%`) là chỉ tiêu rất khắt khe vì chỉ sai 1 trong 35 nhãn đã tính là `0`.
    - Về `Hamming Loss`, do mật độ nhãn dương toàn tập chỉ là **`8.74%`** (`91.26%` phần tử nhãn bằng `0`), một bộ dự đoán rỗng gán toàn bộ bằng `0` (không bắt được thể loại nào, `F1 = 0`) vẫn tự nhiên đạt `Hamming Loss = 0.0874` thấp hơn các mô hình thật (`0.0973–0.1117`). Vì vậy, bộ độ đo trọng tâm để so sánh mô hình là `Macro-F1`, `Micro-F1`, `Samples-F1` và `Macro PR-AUC`.
 5. **Vai trò bổ trợ của hai mô hình khi phân tích lỗi và giải thích:**
-   - Toàn bộ bảng phân tích lỗi theo lớp ([ml_f1_per_label.png](../outputs/figures/ml_f1_per_label.png)), lưới 35 ma trận nhầm lẫn ([ml_confusion_matrices.png](../outputs/figures/ml_confusion_matrices.png)), ma trận cặp nhãn nhầm ([error_confusion_pairs.png](../outputs/figures/error_confusion_pairs.png)) và 12 ca lỗi mẫu ([error_cases_sample.csv](../outputs/tables/error_cases_sample.csv)) đều thống nhất dùng mô hình ML tốt nhất **`Linear SVM (TF-IDF)`**.
-   - Riêng biểu đồ trọng số từ khóa ([top_features_per_genre.png](../outputs/figures/top_features_per_genre.png)) sử dụng **`Logistic Regression`** vì `LinearSVC` được bọc qua `CalibratedClassifierCV(cv=3)` (3 fold hiệu chỉnh Platt không xuất một vector `coef_` đơn nhất để diễn giải trực tiếp).
+   - Toàn bộ bảng phân tích lỗi theo lớp ([ml_f1_per_label.png](../outputs/figures/ml_f1_per_label.png)), ma trận cặp nhãn nhầm ([error_confusion_pairs.png](../outputs/figures/error_confusion_pairs.png)) và 12 ca lỗi mẫu ([error_cases_sample.csv](../outputs/tables/error_cases_sample.csv)) đều thống nhất dùng mô hình ML tốt nhất **`Linear SVM (TF-IDF)`**.
+   - Riêng thống kê trọng số từ khóa toàn cục sử dụng **`Logistic Regression`** vì `LinearSVC` được bọc qua `CalibratedClassifierCV(cv=3)` (3 fold hiệu chỉnh Platt không xuất một vector `coef_` đơn nhất để diễn giải trực tiếp).
 
 ---
 
@@ -53,7 +53,7 @@ Các phân tích định lượng từ EDA, kiểm tra chất lượng đầu v�
    - Trong phân tích lát cắt, nhóm văn án ngắn **`<100 từ`** (`n=666`, trung bình `71.0` từ) chỉ đạt `Linear SVM Micro-F1 = 0.4921` (`MLP = 0.4642`), thấp hơn hơn `10` điểm % so với nhóm **`>250 từ`** (`n=808`, `SVM Micro-F1 = 0.5991`, `MLP = 0.5845`).
    - Biểu diễn `TF-IDF (1, 2)-gram` xử lý độc lập từng cụm 1–2 từ, chưa nắm bắt được quan hệ ngữ nghĩa tầm xa, ẩn dụ hoặc chuyển biến cốt truyện qua nhiều câu.
 4. **Còn sót một phần nhỏ nhiễu từ dữ liệu web và từ dừng chưa phủ hết:**
-   - Biểu đồ giải thích `coef_` phát hiện từ khóa nhiễu dạng tên tài khoản/converter là **`ngocquynh520`** lọt vào Top-8 của `ngon_tinh`, cùng các từ chức năng phổ thông chưa vào danh sách stopwords như **`cái`**, **`làm`** ở `lich_su`. Đồng thời vẫn còn **`7.52%`** (`1.564`) mẫu sót một số tag phụ ở phần mở đầu thiếu từ chốt `"Văn án:"`.
+   - Thống kê trọng số `coef_` phát hiện từ khóa nhiễu dạng tên tài khoản/converter là **`ngocquynh520`** lọt vào Top-8 của `ngon_tinh`, cùng các từ chức năng phổ thông chưa vào danh sách stopwords như **`cái`**, **`làm`** ở `lich_su`. Đồng thời vẫn còn **`7.52%`** (`1.564`) mẫu sót một số tag phụ ở phần mở đầu thiếu từ chốt `"Văn án:"`.
 5. **Xu hướng dự đoán nhiều nhãn hơn thực tế để kéo `Recall` nhãn hiếm:**
    - Số nhãn thực tế trung bình trên tập Test là **`3.16`** nhãn/truyện, trong khi cả 4 mô hình dự đoán trung bình **`4.41`–`4.93`** nhãn/truyện (trên `MLP`, nhóm lỗi chỉ thừa nhãn `FP_only` chiếm **`31.6%`**, lỗi vừa thừa vừa thiếu `Both` chiếm **`47.9%`**) do mục tiêu tối ưu ngưỡng theo `Macro-F1` ưu tiên phủ các nhãn ít mẫu.
 6. **Giới hạn của bộ trích xuất URL thuần HTTP trên ứng dụng:**

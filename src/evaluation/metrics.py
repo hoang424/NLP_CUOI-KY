@@ -239,52 +239,6 @@ def plot_f1_per_label(
     return output_path
 
 
-def plot_multilabel_confusion_matrices(
-    mcm: np.ndarray,
-    label_names: list[str] | None = None,
-    model_name: str = "Best ML Model",
-    output_path: Path = FIGURES_DIR / "ml_confusion_matrices.png",
-) -> Path | None:
-    """Vẽ lưới ma trận nhầm lẫn nhị phân (tự động chia cột/hàng) cho tất cả nhãn thể loại."""
-    if plt is None:
-        return None
-
-    names = label_names or GENRE_LABELS
-    n_labels = len(names)
-    n_cols = 3 if n_labels == 9 else 5
-    n_rows = int(np.ceil(n_labels / n_cols))
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    fig, axes = plt.subplots(n_rows, n_cols, figsize=(3.4 * n_cols, 3.6 * n_rows))
-    axes_flat = np.asarray(axes).ravel()
-
-    for idx in range(len(axes_flat)):
-        ax = axes_flat[idx]
-        if idx >= n_labels:
-            ax.axis("off")
-            continue
-        cm = mcm[idx]
-        ax.imshow(cm, cmap="Blues", aspect="auto")
-        thresh = cm.max() / 2.0 if cm.max() > 0 else 0.5
-        for r in range(2):
-            for c in range(2):
-                color = "white" if cm[r, c] > thresh else "black"
-                ax.text(c, r, f"{int(cm[r, c])}", ha="center", va="center", color=color, fontsize=10, fontweight="bold")
-        ax.set_xticks([0, 1])
-        ax.set_yticks([0, 1])
-        ax.set_xticklabels(["0", "1"])
-        ax.set_yticklabels(["0", "1"])
-        ax.set_xlabel("Dự đoán", fontsize=8.5)
-        ax.set_ylabel("Thực tế", fontsize=8.5)
-        ax.set_title(GENRE_DISPLAY_NAMES.get(names[idx], names[idx]), fontsize=10)
-
-    fig.suptitle(f"Ma trận nhầm lẫn nhị phân cho {n_labels} thể loại — {model_name}", fontsize=13, fontweight="bold")
-    plt.tight_layout(rect=[0, 0, 1, 0.97 if n_rows >= 6 else 0.94])
-    plt.savefig(output_path, dpi=150)
-    plt.close(fig)
-    return output_path
-
-
 def plot_dl_learning_curves(
     histories: dict[str, dict[str, list[float]]],
     output_path: Path = FIGURES_DIR / "dl_learning_curves.png",

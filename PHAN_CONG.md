@@ -34,7 +34,7 @@ Tài liệu này quy định phạm vi công việc, hợp đồng dữ liệu �
 | Đầu ra của TV1 | Ai dùng |
 |---|---|
 | `data/processed/stories.csv` + Bảng kiểm tra chất lượng gốc (`summary`) | TV2 đọc làm đầu vào duy nhất để tiền xử lý, chia tập & xuất `stories_clean.csv`; TV4 hiển thị thống kê EDA đa nguồn trên Streamlit |
-| `outputs/figures/eda_overview.png` | TV4 nhúng vào tab EDA của `app/streamlit_app.py` và cả nhóm đưa vào báo cáo/slide |
+| `outputs/figures/eda_overview.png` | Cả nhóm đưa vào báo cáo PDF và slide thuyết trình |
 
 ---
 
@@ -68,7 +68,7 @@ Tài liệu này quy định phạm vi công việc, hợp đồng dữ liệu �
 |---|---|
 | Xây dựng 3 thuật toán ML đa nhãn dùng chung `TF-IDF` (`Multinomial NB`, `Linear SVM` hiệu chỉnh Platt, `Logistic Regression`) | `src/models/ml_models.py` |
 | Tinh chỉnh siêu tham số theo `Macro PR-AUC` & tối ưu ngưỡng thống nhất `0.05–0.85` trên tập `val` (`TN1`–`TN3`) | `notebooks/03_ml_baselines.ipynb`, `models/ml_thresholds.json` |
-| Phân tích ma trận cặp nhãn `35×35`, trích xuất 12 mẫu lỗi & giải thích từ khóa `coef_` của `Logistic Regression` | `outputs/figures/error_confusion_pairs.png`, `outputs/tables/error_cases_sample.csv`, `outputs/figures/top_features_per_genre.png` |
+| Phân tích F1 35 nhãn, ma trận cặp nhãn `35×35`, trích xuất 12 mẫu lỗi & giải thích từ khóa `coef_` của `Logistic Regression` | `outputs/figures/ml_f1_per_label.png`, `outputs/figures/error_confusion_pairs.png`, `outputs/tables/error_cases_sample.csv` |
 | Chuẩn hóa module tính độ đo đa nhãn (`Macro/Micro/Samples-F1`, `Macro PR-AUC`) & lưu bảng thí nghiệm | `src/evaluation/metrics.py`, `outputs/tables/experiments.csv` |
 | Viết unit test kiểm tra hàm đánh giá và ghi bảng thí nghiệm | `tests/test_metrics.py` (`4` tests) |
 | Viết báo cáo kết quả Phần 3 | `bao_cao_ket_qua/03_tv3_mo_hinh_ml_truyen_thong.md` |

@@ -808,6 +808,66 @@ def _render_horizontal_bar_chart(
         st.bar_chart(ordered_df.set_index(label_col)[value_col], horizontal=True, height=height, color=color)
 
 
+def _render_length_histogram(df_stories: pd.DataFrame) -> None:
+    """Biểu đồ cột dọc phân bố độ dài tóm tắt truyện (chia 20 khoảng 0–1000+ từ)."""
+    if df_stories.empty or "n_words" not in df_stories.columns:
+        return
+    words = pd.to_numeric(df_stories["n_words"], errors="coerce").dropna()
+    if words.empty:
+        return
+
+    clipped = words.clip(lower=0, upper=1000)
+    edges = np.linspace(0, 1000, 21)
+    counts, _ = np.histogram(clipped, bins=edges)
+    labels = [
+        f"{int(edges[i])}–{int(edges[i + 1])}+" if i == 19 else f"{int(edges[i]) + (1 if i > 0 else 0)}–{int(edges[i + 1])}"
+        for i in range(20)
+    ]
+    hist_df = pd.DataFrame(
+        {
+            "bin_order": list(range(20)),
+            "Khoảng số từ": labels,
+            "Số truyện": [int(c) for c in counts],
+        }
+    )
+
+    try:
+        import altair as alt
+
+        chart = (
+            alt.Chart(hist_df)
+            .mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3, color="#B8860B")
+            .encode(
+                x=alt.X(
+                    "Khoảng số từ:N",
+                    sort=alt.SortField(field="bin_order", order="ascending"),
+                    title="Độ dài tóm tắt (số từ)",
+                    axis=alt.Axis(labelAngle=-35, labelColor="#1F2933"),
+                ),
+                y=alt.Y(
+                    "Số truyện:Q",
+                    title="Số truyện",
+                    axis=alt.Axis(gridColor="#EAE2D3"),
+                ),
+                tooltip=[
+                    alt.Tooltip("Khoảng số từ:N", title="Khoảng số từ"),
+                    alt.Tooltip("Số truyện:Q", title="Số truyện"),
+                ],
+            )
+            .properties(height=400, background="transparent")
+            .configure_view(stroke=None)
+        )
+        st.altair_chart(chart, use_container_width=True)
+    except ImportError:
+        st.bar_chart(hist_df.set_index("Khoảng số từ")["Số truyện"], height=400, color="#B8860B")
+
+    st.caption(
+        f"Thống kê độ dài văn án: tối thiểu {int(words.min()):,} từ · trung vị {words.median():.0f} từ · "
+        f"trung bình {words.mean():.1f} từ · tối đa {int(words.max()):,} từ "
+        "(các truyện > 1.000 từ được gộp vào cột 951–1000+)."
+    )
+
+
 def _show_saved_figure(fname: str) -> bool:
     fig_path = FIGURES_DIR / fname
     if not fig_path.exists():
@@ -1166,7 +1226,7 @@ def render_insights_tab() -> None:
     st.markdown("<div style='height: 0.75rem;'></div>", unsafe_allow_html=True)
     section = st.radio(
         "Chế độ xem phân tích",
-        options=["Hiệu năng mô hình", "Phân tích lỗi & Từ khóa", "Dữ liệu & Thể loại"],
+        options=["Hiệu năng mô hình", "Phân tích lỗi", "Dữ liệu & Thể loại"],
         index=0,
         horizontal=True,
         label_visibility="collapsed",
@@ -1195,17 +1255,14 @@ def render_insights_tab() -> None:
             "So sánh tổng thể các mô hình": "all_models_comparison.png",
             "Đường học Deep Learning — MLP (TF-IDF)": "dl_learning_curves.png",
             f"Chi tiết {len(GENRE_LABELS)} thể loại — Linear SVM": "ml_f1_per_label.png",
-            f"Chi tiết {len(GENRE_LABELS)} thể loại — MLP (TF-IDF)": "dl_f1_per_label.png",
-            f"Lưới {len(GENRE_LABELS)} ma trận nhầm lẫn — Linear SVM": "ml_confusion_matrices.png",
         }
         chosen_chart = st.selectbox("Chọn biểu đồ cần xem", options=list(chart_options.keys()))
         _show_saved_figure(chart_options[chosen_chart])
 
-    elif section == "Phân tích lỗi & Từ khóa":
+    elif section == "Phân tích lỗi":
         err_options = [
             "Hiệu năng theo phân khúc văn bản (độ dài, cấu trúc, nguồn)",
             "Ma trận cặp thể loại hay nhầm lẫn (Linear SVM)",
-            "Từ khóa đặc trưng nhất theo thể loại (Logistic Regression)",
         ]
         chosen_err = st.selectbox("Chọn góc phân tích cần xem", options=err_options)
 
@@ -1215,19 +1272,17 @@ def render_insights_tab() -> None:
             if not slice_df.empty:
                 with st.expander("Xem bảng số liệu chi tiết theo từng phân khúc"):
                     st.dataframe(slice_df, use_container_width=True, hide_index=True)
-        elif chosen_err == err_options[1]:
+        else:
             _show_saved_figure("error_confusion_pairs.png")
             cases_df = load_dataset_csv(str(TABLES_DIR / "error_cases_sample.csv"))
             if not cases_df.empty:
                 with st.expander("Xem 12 truyện mẫu thuộc 4 nhóm lỗi tiêu biểu"):
                     st.dataframe(cases_df, use_container_width=True, hide_index=True)
-        else:
-            _show_saved_figure("top_features_per_genre.png")
 
     else:
         eda_options = [
-            f"Phân bố {len(GENRE_LABELS)} thể loại (tương tác)",
-            "Tổng quan thể loại & độ dài tóm tắt",
+            f"Phân bố {len(GENRE_LABELS)} thể loại",
+            "Phân bố độ dài tóm tắt (số từ)",
             "Nguồn thu thập & số nhãn mỗi truyện",
         ]
         chosen_eda = st.selectbox("Chọn biểu đồ dữ liệu cần xem", options=eda_options)
@@ -1251,7 +1306,7 @@ def render_insights_tab() -> None:
                     color="#1E3A5F",
                 )
         elif chosen_eda == eda_options[1]:
-            _show_saved_figure("eda_overview.png")
+            _render_length_histogram(df_stories)
         else:
             c1, c2 = st.columns(2, gap="large")
             with c1:

@@ -262,6 +262,13 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
             notes=f"{eval_split_name.capitalize()} set ({len(eval_y)} mẫu) | {params_desc} | {thresh_mode}",
             output_path=EXPERIMENTS_CSV,
         )
+        if model_key == "linear_svm":
+            plot_f1_per_label(
+                metrics["per_label"],
+                label_names=GENRE_LABELS,
+                model_name=display_name,
+                output_path=FIGURES_DIR / "ml_f1_per_label.png",
+            )
 
     (MODELS_DIR / "ml_thresholds.json").write_text(
         json.dumps(ml_thresholds_map, ensure_ascii=False, indent=2),
@@ -387,12 +394,6 @@ def run_pipeline(reprocess: bool = False, include_dl: bool = True) -> pd.DataFra
         plot_dl_learning_curves(
             {"MLP (TF-IDF)": mlp_history},
             output_path=FIGURES_DIR / "dl_learning_curves.png",
-        )
-        plot_f1_per_label(
-            mlp_metrics["per_label"],
-            label_names=GENRE_LABELS,
-            model_name="MLP (TF-IDF)",
-            output_path=FIGURES_DIR / "dl_f1_per_label.png",
         )
 
     plot_model_comparison(results_df, output_path=FIGURES_DIR / "all_models_comparison.png")

@@ -60,7 +60,7 @@ NLP_CUỐI KỲ/
 ├── bao_cao_ket_qua/              # Nhật ký kết quả từng thành viên (TV1 -> TV4)
 ├── models/                       # tfidf_vectorizer.pkl, *.pkl, mlp.pt, *_thresholds.json
 ├── outputs/
-│   ├── figures/                  # 10 biểu đồ EDA, ML, DL learning curves, error analysis
+│   ├── figures/                  # 6 biểu đồ EDA, so sánh mô hình, DL learning curves, F1 theo nhãn, phân tích lỗi
 │   └── tables/                   # experiments.csv, error_analysis_by_slice.csv, error_cases_sample.csv
 ├── app/
 │   └── streamlit_app.py          # Ứng dụng demo Streamlit (ML + MLP)

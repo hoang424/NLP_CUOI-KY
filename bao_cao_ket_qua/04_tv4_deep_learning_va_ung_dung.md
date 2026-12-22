@@ -47,7 +47,7 @@ Quá trình khảo sát 4 tổ hợp kiến trúc, điều chuẩn và trọng s
 - Trên tập Test (`3.117` mẫu), **`TN4_mlp`** đạt **`Macro-F1 = 0.3815`**, **`Micro-F1 = 0.5308`**, **`Samples-F1 = 0.5163`**, **`Macro PR-AUC = 0.3573`** (`batch_infer = 610.77 ms`, `e2e_single = 67.71 ms`). Mô hình Deep Learning vượt `Multinomial NB (TF-IDF)` trên cả 4 độ đo chính, vượt `Logistic Regression` ở `Samples-F1` (`0.5163` so với `0.5130`) và đạt **`Subset Accuracy = 0.0327`** — mức khớp chính xác trọn bộ nhãn cao nhất toàn hệ thống nhờ khả năng học tương tác đồng xuất hiện giữa các thể loại tại tầng ẩn.
 - Các thể loại đạt F1 cao nhất trên `MLP (TF-IDF)` gồm `co_dai` (`0.8342`), `ngon_tinh` (`0.8045`), `dam_my` (`0.7818`), `hien_dai` (`0.6461`), `tien_hiep` (`0.5634`), `xuyen_khong` (`0.4975`), `sung` (`0.4936`), `nu_cuong` (`0.4922`), `trong_sinh` (`0.4685`), `trinh_tham` (`0.4593`) và `vong_du` (`0.4528`).
 - Trong bài toán `35` nhãn trên không gian `10.000` chiều TF-IDF thưa với `14.603` văn án huấn luyện, hai mô hình tuyến tính lề/xác suất (`Linear SVM = 0.4132`, `Logistic Regression = 0.4034`) giữ lợi thế ở các thể loại ít mẫu nhờ ánh xạ trực tiếp trọng số đặc trưng đơn lẻ, trong khi `MLP (512, 256)` thể hiện tốt nhất ở khả năng dự đoán đúng tổ hợp nhãn đồng thời trên từng truyện.
-- Biểu đồ đã xuất: [dl_learning_curves.png](../outputs/figures/dl_learning_curves.png), [all_models_comparison.png](../outputs/figures/all_models_comparison.png), [dl_f1_per_label.png](../outputs/figures/dl_f1_per_label.png).
+- Biểu đồ đã xuất: [dl_learning_curves.png](../outputs/figures/dl_learning_curves.png), [all_models_comparison.png](../outputs/figures/all_models_comparison.png).
 
 ---
 
