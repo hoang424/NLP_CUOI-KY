@@ -85,5 +85,5 @@ Quá trình khảo sát 4 tổ hợp kiến trúc, điều chuẩn và trọng s
 - **Kiểm thử ([tests/test_models.py](../tests/test_models.py)):** **5/5 PASS** (tổng toàn dự án **34/34 PASS**, bao gồm thêm 3 unit test offline cho `url_fetcher.py` trong [tests/test_crawler_and_merge.py](../tests/test_crawler_and_merge.py) và kiểm thử giao diện tương tác `streamlit.testing.v1.AppTest` trên các luồng nhập tay, dán URL và chuyển đổi mô hình).
 
 ## 6. Việc còn lại trước khi thuyết trình
-1. Chạy `.\.venv\Scripts\streamlit.exe run app/streamlit_app.py` trên máy để kiểm tra trực tiếp và quay video dự phòng lưu vào [reports/demo_backup.mp4](../reports/demo_backup.mp4).
-2. Xuất [reports/bao_cao.pdf](../reports/bao_cao.pdf) và [reports/slides.pdf](../reports/slides.pdf) từ bộ báo cáo kết quả trong `bao_cao_ket_qua/`.
+1. Chạy `.\.venv\Scripts\streamlit.exe run app/streamlit_app.py` trên máy để kiểm tra trực tiếp và quay video dự phòng phục vụ trình bày.
+2. Chuẩn bị bản xuất PDF báo cáo và slide thuyết trình từ bộ báo cáo kết quả trong `bao_cao_ket_qua/`.

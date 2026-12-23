@@ -67,11 +67,6 @@ NLP_CUỐI KỲ/
 ├── app/
 │   └── streamlit_app.py          # Ứng dụng demo Streamlit (ML + MLP)
 │
-├── reports/
-│   ├── bao_cao.pdf
-│   ├── slides.pdf
-│   └── demo_backup.mp4           # Video dự phòng
-│
 └── tests/                        # 34 unit tests (crawler_and_merge, preprocessing, metrics, models)
 ```
 

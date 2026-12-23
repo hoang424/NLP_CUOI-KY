@@ -66,7 +66,6 @@ NLP_CUỐI KỲ/
 │   └── tables/                   # experiments.csv, error_analysis_by_slice.csv, error_cases_sample.csv
 ├── app/
 │   └── streamlit_app.py          # Ứng dụng demo Streamlit (ML + MLP)
-├── reports/                      # bao_cao.pdf, slides.pdf, demo_backup.mp4
 └── tests/                        # 34 unit tests (crawler_and_merge, preprocessing, metrics, models)
 ```
 
