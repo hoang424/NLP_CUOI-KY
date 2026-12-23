@@ -68,7 +68,7 @@ Sau khi lọc `10` mẫu `< 5` token từ `20.815` mẫu đầu vào của [stor
 ## 3. Kiểm tra chất lượng đầu vào huấn luyện sau tiền xử lý (`tokens` trên `stories_clean.csv`)
 
 ### 3.1. Cách suy luận kiểm tra đầu vào sau tiền xử lý
-Cột `tokens` là đầu vào trực tiếp đi vào `TfidfVectorizer` dùng chung cho toàn bộ mô hình ML và Deep Learning (`MLP`). Vì vậy, TV2 kiểm định trực tiếp trên `20.805` dòng của cột `tokens` theo 4 nhóm tiêu chí sau:
+Cột `tokens` là đầu vào trực tiếp để đi vào `TfidfVectorizer` dùng chung cho toàn bộ mô hình ML và Deep Learning (`MLP`). Vì vậy, TV2 kiểm định trực tiếp trên `20.805` dòng của cột `tokens` theo 4 nhóm tiêu chí sau:
 1. **Nhiễu ngoại lai & metadata web truyện (`tok_cjk`, `tok_copyright_en`, `tok_metadata`, `tok_rn`):** Kiểm tra xem chữ Hán CJK, footer bản quyền tiếng Anh ở `webnovel.vn`, 17 token metadata (`editor`, `beta`, `dịch_giả`, `độ_dài`...) và chuỗi thoát `rn` còn lọt vào `tokens` hay đã về `0.00%`.
 2. **Rò rỉ tag phụ & từ khóa sót (`tok_subtag_leak`, `tok_residual_leak`):** Theo dõi tần suất cụm từ mô tả motif nội dung (`chủ_công`, `tu_tiên`, `1x1`) hoặc từ khóa hiếm nằm trong `LEAKAGE_KEYWORDS` còn xuất hiện trong ngữ cảnh tự nhiên.
 3. **Đặc trưng số & từ đơn (`tok_digits`, `tok_single_char`, `tok_digit_alpha_glue`):** Ghi nhận tỷ lệ văn án còn chữ số, token 1 ký tự (tăng nhẹ từ `22.83%` lên `24.19%` do chủ đích giữ lại đại từ `y`) và các ký hiệu ghép số–chữ mang nghĩa (`1x1`, `1v1`, `3s`).
