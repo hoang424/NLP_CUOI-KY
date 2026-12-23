@@ -94,6 +94,8 @@ Toàn bộ mô hình đã huấn luyện sẵn (`models/*.pkl`, `models/mlp.pt`,
 .\.venv\Scripts\streamlit.exe run app/streamlit_app.py
 ```
 
+> Chạy các lệnh từ thư mục gốc của repository (nơi có `requirements.txt`). Khi Streamlit khởi động, mở địa chỉ `Local URL` hiển thị trong terminal để sử dụng demo. Nhấn `Ctrl+C` trong terminal để dừng ứng dụng.
+
 ### 3. Huấn luyện lại toàn bộ pipeline (Tùy chọn)
 
 Chỉ cần chạy bước này nếu bạn thay đổi dữ liệu hoặc muốn huấn luyện lại toàn bộ thí nghiệm (`TN1`–`TN4`):
