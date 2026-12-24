@@ -13,7 +13,7 @@ Tài liệu này ghi rõ phạm vi công việc, thư mục/tệp phụ trách v
 
 ---
 
-## 1. Thu thập đa nguồn, chuẩn hóa 35 nhãn & EDA — _TV1 - Văn Mỹ Tâm_
+## 1. Thu thập đa nguồn, chuẩn hóa 35 nhãn & EDA — _TV1 - Nguyễn Thùy Dương_
 
 | Công việc | File đầu ra |
 |---|---|
@@ -23,7 +23,7 @@ Tài liệu này ghi rõ phạm vi công việc, thư mục/tệp phụ trách v
 | Kiểm thử đơn vị phần thu thập, khử trùng và chuẩn hóa nhãn | `tests/test_crawler_and_merge.py` |
 | Nhật ký kết quả Phần 1 | `bao_cao_ket_qua/01_tv1_thu_thap_va_eda.md` |
 
-## 2. Tiền xử lý tiếng Việt, chia tập & trích xuất đặc trưng — _TV2 - Nguyễn Thùy Dương_
+## 2. Tiền xử lý tiếng Việt, chia tập & trích xuất đặc trưng — _TV2 - Văn Mỹ Tâm_
 
 | Công việc | File đầu ra |
 |---|---|
