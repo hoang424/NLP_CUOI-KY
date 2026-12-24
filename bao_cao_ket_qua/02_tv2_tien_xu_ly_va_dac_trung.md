@@ -1,6 +1,6 @@
-# Báo cáo Kết quả Phần 2: Tiền xử lý tiếng Việt & Trích xuất đặc trưng — _TV2 - Nguyễn Thùy Dương_
+# Báo cáo Kết quả Phần 2: Tiền xử lý tiếng Việt & Trích xuất đặc trưng — _TV2 - Văn Mỹ Tâm_
 
-- **Phụ trách:** TV2 - Nguyễn Thùy Dương (`31241024100`)
+- **Phụ trách:** TV2 - Văn Mỹ Tâm (`31241024570`)
 - **Phạm vi mảng việc:** Tiếp nhận [stories.csv](../data/processed/stories.csv) từ TV1 $\rightarrow$ Làm sạch văn bản, xóa nhiễu ngoại lai & chống rò rỉ nhãn (`src/preprocessing/*`) $\rightarrow$ Lọc hậu xử lý (`MIN_CLEAN_TOKENS = 5`) & chia tập phân tầng đa nhãn ([stories_clean.csv](../data/processed/stories_clean.csv)) $\rightarrow$ Kiểm tra chất lượng đầu vào train (`tokens`) & 10 mẫu đối chiếu $\rightarrow$ Xây dựng module trích xuất đặc trưng (`src/features/*`) bàn giao cho TV3 & TV4.
 - **Trạng thái:** **Đã hoàn thành đầy đủ trên `20.805` mẫu giữ lại sau lọc (`35` nhãn chuẩn), xuất [stories_clean.csv](../data/processed/stories_clean.csv) (`train = 14.603`, `val = 3.085`, `test = 3.117`) và hoàn tất kiểm tra chất lượng đầu vào `tokens`.**
 
