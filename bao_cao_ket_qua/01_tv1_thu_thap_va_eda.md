@@ -1,4 +1,4 @@
-# Báo cáo Kết quả Phần 1: Thu thập dữ liệu, Chuẩn hóa 35 nhãn & EDA — _TV1 - Văn Mỹ Tâm_
+# Báo cáo Kết quả Phần 1: Thu thập dữ liệu, Chuẩn hóa 35 nhãn & EDA — _TV1 - Nguyễn Thùy Dương_
 
 - **Phụ trách:** TV1 - Nguyễn Thùy Dương (`31241024100`)
 - **Phạm vi mảng việc:** Thu thập đa nguồn (`src/crawl/*`) $\rightarrow$ Khử trùng & chuẩn hóa 35 nhãn (`data/processed/stories.csv`) $\rightarrow$ Phân tích khám phá đa nhãn (EDA) & Kiểm tra chất lượng dữ liệu gốc (`summary`) để bàn giao cho TV2.
